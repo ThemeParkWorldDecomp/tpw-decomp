@@ -215,6 +215,12 @@ struct ImportReport {
     std::vector<std::string> playStation2;  // recognised PS2 discs (ps2_disc.h) and their conversion result, one plain line each
     bool playStation2Converted = false;
     std::vector<std::string> translations;  // what ImporterConfig::sourceSupplement took, one plain line each
+    // Why text tables the drop held were not taken as a translation (SupplementResult::notes), one plain line each: the
+    // game's own, or English. Said for a drop that is not a disc, which would otherwise say nothing about them.
+    std::vector<std::string> notTranslations;
+    // The programs (.exe files) the drop held that are no installer or archive the importer opens, by name. None is
+    // ever run: a translation's own installer is unpacked first.
+    std::vector<std::string> programs;
     // Destinations ("data/...", sorted) the drop holds only in a translation's version: files ImporterConfig::
     // sourceSupplement took in place of the game's own, so a disc translated in place does not have them.
     std::vector<std::string> translatedOnly;
@@ -279,10 +285,12 @@ inline constexpr const char* kTpiDiscSha256Key = "tpi_disc_sha256";
 
 // What ImporterConfig::sourceSupplement did with one source: its counts and errors, a line for the report per thing it
 // took, and the entries it took (their paths in that source), which are then neither unknown files nor other versions.
+// Notes say why something it looked at and did not take is not its kind (ImportReport::notTranslations).
 struct SupplementResult {
     uint64_t written = 0, alreadyThere = 0;
     std::vector<std::string> errors;
     std::vector<std::string> lines;
+    std::vector<std::string> notes;
     std::set<std::string> claimed;
 };
 

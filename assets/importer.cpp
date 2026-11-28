@@ -644,6 +644,11 @@ std::string ImportReport::Summary() const {
         ss << written << " files written, " << alreadyThere << " already in place.";
     }
     for (const std::string& line : translations) ss << " " << line << ".";
+    // A drop of nothing else: why its text tables are no translation, and its programs, which are never run.
+    if (written == 0 && alreadyThere == 0 && translations.empty()) {
+        for (const std::string& note : notTranslations) ss << " " << note << ".";
+        for (const std::string& program : programs) ss << " " << program << " is a program: not run, unpack it first.";
+    }
     if (!differentVersions.empty()) ss << " " << differentVersions.size() << " different versions (not used).";
     if (unknownFiles) ss << " " << unknownFiles << " other files ignored.";
     if (!errors.empty()) ss << " " << errors.size() << " errors.";
@@ -1866,6 +1871,8 @@ void Importer::Enumerate(Run& run, const std::shared_ptr<Source>& source, const 
         run.report.written += supplement.written;
         run.report.alreadyThere += supplement.alreadyThere;
         for (const std::string& line : supplement.lines) run.report.translations.push_back(line);
+        for (const std::string& note : supplement.notes)
+            run.report.notTranslations.push_back(display.empty() ? note : display + ": " + note);
         for (const std::string& path : supplement.claimed) run.supplied.insert(display.empty() ? path : display + "/" + path);
         for (const std::string& message : supplement.errors) {
             const std::string line = display.empty() ? message : display + ": " + message;
@@ -2023,8 +2030,11 @@ void Importer::Enumerate(Run& run, const std::shared_ptr<Source>& source, const 
                 Enumerate(run, child, name, std::string(), depth + 1);
                 continue;
             }
-            // A plain file with a container's name stays silent (it is counted among the other files below); every
-            // container that failed to open is an error with its path and the reader's message.
+            // A plain file with a container's name stays silent (it is counted among the other files below), but a
+            // program is named for the result; every container that failed to open is an error with its path and the
+            // reader's message.
+            if (!seen && childStatus == SniffStatus::NotContainer && Extension(e.path) == "exe")
+                run.report.programs.push_back(name);
             if (childStatus == SniffStatus::Failed && !cancel_) {   // a cancelled unpacking says nothing
                 run.report.errors.push_back(name + ": " + err);
                 ImportProgress ev;
