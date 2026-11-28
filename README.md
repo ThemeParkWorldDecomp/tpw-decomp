@@ -128,4 +128,9 @@ what the game computes:
 - [tpw-port](https://github.com/ThemeParkWorldDecomp/tpw-port): the playable port (launcher, platform layer, the port's fixes in its FIXES.md).
 - [tpw-mods](https://github.com/ThemeParkWorldDecomp/tpw-mods): optional changes to how the game plays.
 
-No license has been chosen yet.
+## License
+
+None, on purpose. The code here is a translation of the original game's code, which belongs to its rights holder,
+Electronic Arts, so no license is offered for it. None of the game's data is included: you use your own copy of the game.
+The libraries in third_party/ (zlib, libarchive, XZ Utils' liblzma) keep their own licenses. The port's own code is
+GPL-3.0 ([tpw-port](https://github.com/ThemeParkWorldDecomp/tpw-port)).
