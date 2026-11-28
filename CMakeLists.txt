@@ -57,7 +57,9 @@ tpw_slice(TARGET tpw NAME tpw SOURCES sound/CSprocketsModule.cpp DROP
 find_package(Threads REQUIRED)
 file(GLOB TPW_ASSETS_SOURCES CONFIGURE_DEPENDS assets/*.cpp)
 add_library(tpw_assets STATIC ${TPW_ASSETS_SOURCES})
-target_include_directories(tpw_assets PUBLIC assets)
+# include/: the PS2 converter's model pack (assets/ps2_convert.h includes include/Ps2Pack.h). tpw-port reads it from its
+# copy of include/ with the overrides laid over it, as every target does.
+target_include_directories(tpw_assets PUBLIC assets include)
 target_link_libraries(tpw_assets PUBLIC ZLIB::ZLIB Threads::Threads PRIVATE LibArchive::LibArchive)
 option(TPW_BUILD_ASSETS_TESTS "Build the asset readers' host tests" ON)
 if(TPW_BUILD_ASSETS_TESTS)
