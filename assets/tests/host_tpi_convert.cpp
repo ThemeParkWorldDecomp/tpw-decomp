@@ -762,7 +762,10 @@ void MakeWorld(const fs::path& levels, const std::string& world, const std::stri
     WriteFile(w / "upgrades" / "fotobth.wad", Item("fotobth", 3700, "AddOn.UpgradesId 3112\nInfo.WhichUIType 1\nUsageInfo.InitPricePerUse 40\n"));
     WriteFile(w / "facilities" / "ftoilet.wad", Item("ftoilet", 3800));
     WriteFile(w / "facilities" / "info.wad", Item("info", 3801));
-    WriteFile(w / "facilities" / "litbin.wad", Item("litbin", 3802));
+    // The litter bin holds litter and has a script of its own (Theme Park Inc's fills and draws flies): it is given
+    // Theme Park World's.
+    WriteFile(w / "facilities" / "litbin.wad",
+              Item("litbin", 3802, "UsageInfo.HoldsLitter 1\n", B("mesh"), {{"litbinc.MD2", B("mesh")}, {"litbin.RSE", B("tpi bin")}}));
     // The science world's staff room is "nstaff" (Arabian Nights' and Polar Zone's are "staffrm").
     WriteFile(w / "facilities" / "nstaff.wad", Item("nstaff", 3803));
     WriteFile(w / "facilities" / "Facilities.sam", B("Info.WhichUIType 5\n"));
@@ -1275,6 +1278,25 @@ void TestConvertTree(const fs::path& scratch) {
         }
     }
     CHECK_EQ_STR(S(ReadFile(a / "features" / "end" / "end.RSE")), "its own");
+    // The litter bin's script (tpi_convert.cpp LitterBinScript): Space Zone's Spacbin.RSE without its use animation, one
+    // variable that a visitor's use sets and the script clears, in place of Theme Park Inc's in every world.
+    for (const char* world : {"arabian", "water", "science"}) {
+        const Bytes script = ReadFile(out / world / "features" / "litbin" / "litbin.RSE");
+        CHECK(script.size() == 0x74 + 7);
+        if (script.size() == 0x74 + 7) {
+            const uint32_t header[] = {0x45535352, 0x00010f51, 1, 0, 50, 0, 0, 0};
+            for (size_t i = 0; i < std::size(header); ++i) CHECK(Get32(script, i * 4) == header[i]);
+            CHECK_EQ_STR(S(Bytes(script.begin() + 0x20, script.begin() + 0x30)), "Pad Pad Pad Pad ");
+            const uint32_t program[] = {15,         0x80000025, 0x10000000, 0x80000011, 0, 0, 0x80000006, 0x80000026, 0x40000000,
+                                        0x80000020, 0x20000005, 0x80000003, 0x40000000, 0, 0x8000001f, 0x20000005, 7};
+            for (size_t i = 0; i < std::size(program); ++i) CHECK(Get32(script, 0x30 + i * 4) == program[i]);
+            CHECK_EQ_STR(S(Bytes(script.begin() + 0x74, script.end())), std::string("litbin", 7));
+        }
+        size_t scripts = 0;
+        for (const auto& entry : fs::directory_iterator(out / world / "features" / "litbin"))
+            scripts += entry.path().extension() == ".RSE" || entry.path().extension() == ".rse";
+        CHECK(scripts == 1);
+    }
     CHECK(!fs::exists(a / "rides" / "carpet" / "carpet.RSE") && !fs::exists(a / "rides" / "carpet" / "carpet.rse"));
     CHECK(!fs::exists(out / "water" / "features" / "bus" / "bus.RSE"));
     const std::string fotobth = S(ReadFile(a / "upgrades" / "fotobth" / "fotobth.sam"));
