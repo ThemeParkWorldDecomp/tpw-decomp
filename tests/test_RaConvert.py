@@ -9,6 +9,10 @@ No floats occur. Invalid NULL calls through a converter, negative pixel counts, 
 inverse tables above six bits are excluded (unconditional reads, unbounded loops, and
 emulator memory/runtime respectively). Sinit registration is asserted only on the Mac;
 the host uses namespace initialization and reconstructs the global for the test.
+With the port fixes (tpw_rcv_portfix answers 1; port_fix tag pixelbounds) CMaskConverter's
+ConvertLineUp/ConvertLineDown read only a source pixel's own mSourceBytes bytes, so their
+cases cut the source masks to those bytes, as CMaskConverter::Init gives them for every
+format whose masks fit its bits per pixel; past them the Mac read the next pixel's bytes.
 """
 import ctypes as C
 import random
@@ -40,7 +44,13 @@ S = CL.Stubs()
 S.real.update(a for a, _, _ in FUNCS)
 
 
+PORT_FIX = False
+
+
 def setup(runner):
+    global PORT_FIX
+    runner.lib.tpw_rcv_portfix.restype, runner.lib.tpw_rcv_portfix.argtypes = C.c_int32, []
+    PORT_FIX = runner.lib.tpw_rcv_portfix() == 1
     T.install_std_stubs(runner.emu)
 
 
@@ -384,6 +394,10 @@ class World:
 
 
 def run(e, lib, c, op):
+    if PORT_FIX and op in (8, 9):
+        f = list(c['fields'])
+        f[4:8] = [m & ((1 << 8 * min(f[17], 4)) - 1) for m in f[4:8]]
+        c = Case(c, fields=f)
     w = World(e, lib, c)
     try:
         return w.run(op)

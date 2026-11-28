@@ -104,6 +104,10 @@ uint64_t tpw_rcv_call(int32_t op, void* obj, uintptr_t a, uintptr_t b, uintptr_t
     gTraceHeap = false;
     return result;
 }
+// 1 when the unit is built with the port fixes on (pixelbounds): CMaskConverter then reads only a source pixel's own bytes.
+int32_t tpw_rcv_portfix() {
+    return 0;
+}
 // Deleting-destructor tests need malloc-compatible storage that remains readable after a fake delete.
 uint64_t tpw_rcv_alloc(uint32_t n) { return reinterpret_cast<uintptr_t>(::operator new(n)); }
 }
