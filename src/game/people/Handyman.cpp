@@ -99,6 +99,7 @@ MapPos WalkTarget(const MapPos& kept) {
     return MapPos{static_cast<uint8_t>(half >> 8), static_cast<uint8_t>(half & 0xffu)};
 }
 
+
 }  // namespace
 
 // 0x100fefd0: the sprite index is a function static, set to 0 on the first call.

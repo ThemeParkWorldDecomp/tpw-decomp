@@ -635,23 +635,79 @@ Bytes FeatureScript(const std::string &label) {
     return ScriptFile(0, {0x80000025u, 0x10000000u, 0x80000011u, 0, 0, 0x80000006u, 0x8000001fu, 0x20000005u}, label);
 }
 
-// A litter bin's script (converter 33). Theme Park Inc's bins (littbin.RSE, litbin.RSE) keep what they take: a use (var
+// A litter bin's script (converter 34). Theme Park Inc's bins (littbin.RSE, litbin.RSE) keep what they take: a use (var
 // 0, VAR_USE) adds to VAR_CONTENTS, and from VAR_DIRTY on each use starts one more flies emitter (group 2), until
-// VAR_EMPTY clears them. Theme Park Inc's engine sets VAR_DIRTY from its Standard.sam (LitterBin.Dirty 15) and its
-// handymen set VAR_EMPTY. Theme Park World's do neither: its handymen sweep litter and clean toilets (Handyman.cpp
-// ChooseNextAction) and a visitor sets only var 0 (PersonQueue.cpp ProcessStateWalksToLitterBin). So in the mod's
-// worlds VAR_DIRTY stayed 0, every use from the first added flies and no bin was ever emptied: in 6000 turns with 30
-// visitors an Arabian Nights bin had 127 flies, and the three bins held all 120 of the particle emitters (rsse.h
-// kParEmitters) from turn 3000 on (tpibins, 2026-11-28; slappyhead, 2026-11-20). Theme Park World's own bins keep
-// nothing: var 0 plays the bin's use animation and is cleared. A feature that holds litter (UsageInfo.HoldsLitter 1)
-// is given that script in place of its own: Space Zone's Spacbin.RSE word for word, without the use animation
-// (kind 5), which Theme Park Inc's bins have no mesh for. Op 37 with text 0, op 17 (play C and wait), then op 6 (a
-// countdown of 0), op 38 (var 0), op 32 back to word 5 while it is 0, op 3 (var 0 = 0) and op 31 back to word 5.
-Bytes LitterBinScript(const std::string &label) {
-    return ScriptFile(1,
-                      {0x80000025u, 0x10000000u, 0x80000011u, 0, 0, 0x80000006u, 0x80000026u, 0x40000000u, 0x80000020u,
-                       0x20000005u, 0x80000003u, 0x40000000u, 0, 0x8000001fu, 0x20000005u},
-                      label);
+// VAR_EMPTY clears them; they burn and are pranked too. Theme Park Inc's engine sets VAR_DIRTY from its Standard.sam
+// (LitterBin.Dirty 15) and its handymen set VAR_EMPTY. Theme Park World's do neither, so in the mod's worlds VAR_DIRTY
+// stayed 0, every use from the first added flies and no bin was ever emptied (tpibins, 2026-11-28; slappyhead,
+// 2026-11-20), and converter 33 gave the bins Theme Park World's script, which keeps nothing. In the mod's worlds the
+// game now sets VAR_DIRTY and empties dirty bins (include/TpiBins.h), so a feature that holds litter
+// (UsageInfo.HoldsLitter 1) is given Theme Park Inc's script cut down, in place of its own: what a use and VAR_EMPTY do,
+// without the fire and the pranks, and with the flies started once (FLIES, var 14, set with them) instead of on every
+// use from VAR_DIRTY on. Sixteen variables: Theme Park Inc's fourteen, FLIES and DIRTYFX (var 15, the game's: the
+// dirty effector is on). The flies are the item's own script's first op 8 (an object at a node: the emitter's kind, the
+// node, the particle effect and group 2), words as they are; a script without one gives no flies. Theme Park Inc's use
+// animation (kind 5) is left out, as converter 33 left it: its bins have no mesh for it.
+//   0 TAG tag0; 2 ANIMWAIT 0 0 (play C and wait); 5 YIELD; 6 GETVAR USE; 8 IFNZ U; 10 GETVAR EMPTY; 12 IFNZ E; 14 GOTO 5
+//   U: ADDVAR CONTENTS USE; SETVAR USE 0; CMPVAR CONTENTS DIRTY; IFNEG 5; GETVAR FLIES; IFNZ 5; SETVAR FLIES 1;
+//      [the flies' op 8]; GOTO 5
+//   E: SETVAR EMPTY 0; SETVAR CONTENTS 0; KILLGROUP 2; SETVAR FLIES 0; GOTO 5
+constexpr uint32_t kBinScriptVariables = 16;
+constexpr uint32_t kBinFlies = 0x4000000eu;   // var 14, FLIES
+
+// The flies of a Theme Park Inc bin script `rse` (RSSE_InitScript's format, ScriptFile above): the five words of its
+// program's first op 8, or nothing when the file is not such a script or has none.
+std::vector<uint32_t> BinFliesObject(const Bytes &rse) {
+    const auto word = [&rse](size_t at) {
+        uint32_t v = 0;
+        for (int i = 0; i < 4; ++i)
+            v |= static_cast<uint32_t>(rse[at + i]) << (8 * i);
+        return v;
+    };
+    if (rse.size() < 0x34 || word(0) != 0x45535352u)
+        return {};
+    const size_t count = word(0x30);
+    if (count > (rse.size() - 0x34) / 4)
+        return {};
+    for (size_t i = 0; i + 4 < count; ++i)
+        if (word(0x34 + i * 4) == 0x80000008u) {
+            std::vector<uint32_t> object;
+            for (size_t k = 0; k < 5; ++k)
+                object.push_back(word(0x34 + (i + k) * 4));
+            return object;
+        }
+    return {};
+}
+
+Bytes LitterBinScript(const std::string &label, const std::vector<uint32_t> &flies) {
+    const uint32_t loop = 0x20000005u;
+    std::vector<uint32_t> use = {0x8000002fu, 0x40000004u, 0x40000000u,   // ADDVAR CONTENTS USE
+                                 0x80000003u, 0x40000000u, 0,             // SETVAR USE 0
+                                 0x80000027u, 0x40000004u, 0x4000000bu,   // CMPVAR CONTENTS DIRTY
+                                 0x80000022u, loop,                       // IFNEG 5
+                                 0x80000026u, kBinFlies,                  // GETVAR FLIES
+                                 0x80000021u, loop,                       // IFNZ 5
+                                 0x80000003u, kBinFlies, 1};              // SETVAR FLIES 1
+    use.insert(use.end(), flies.begin(), flies.end());
+    use.insert(use.end(), {0x8000001fu, loop});                           // GOTO 5
+    const std::vector<uint32_t> empty = {0x80000003u, 0x40000001u, 0,    // SETVAR EMPTY 0
+                                         0x80000003u, 0x40000004u, 0,    // SETVAR CONTENTS 0
+                                         0x8000000au, 2,                 // KILLGROUP 2
+                                         0x80000003u, kBinFlies, 0,      // SETVAR FLIES 0
+                                         0x8000001fu, loop};             // GOTO 5
+    const uint32_t atUse = 16;
+    const uint32_t atEmpty = atUse + static_cast<uint32_t>(use.size());
+    std::vector<uint32_t> program = {0x80000025u, 0x10000000u,               // TAG tag0
+                                     0x80000011u, 0, 0,                      // ANIMWAIT 0 0
+                                     0x80000006u,                            // YIELD
+                                     0x80000026u, 0x40000000u,               // GETVAR USE
+                                     0x80000021u, 0x20000000u | atUse,       // IFNZ U
+                                     0x80000026u, 0x40000001u,               // GETVAR EMPTY
+                                     0x80000021u, 0x20000000u | atEmpty,     // IFNZ E
+                                     0x8000001fu, loop};                     // GOTO 5
+    program.insert(program.end(), use.begin(), use.end());
+    program.insert(program.end(), empty.begin(), empty.end());
+    return ScriptFile(kBinScriptVariables, program, label);
 }
 
 // True when `samText` (an item's .sam) says the item holds litter: UsageInfo.HoldsLitter 1, a litter bin.
@@ -660,12 +716,18 @@ bool HoldsLitter(const std::string &samText) {
     return TpiSamInteger(samText, "UsageInfo", "HoldsLitter", holds) && holds != 0;
 }
 
-// Puts LitterBinScript in `members` (an item's converted files) in place of the item's own script.
-void GiveLitterBinScript(std::vector<TpiWadMember> &members, const std::string &item) {
+// Puts LitterBinScript in `members` (an item's converted files) in place of the item's own script, with that script's
+// flies. True when it has flies.
+bool GiveLitterBinScript(std::vector<TpiWadMember> &members, const std::string &item) {
+    std::vector<uint32_t> flies;
+    for (const auto &m : members)
+        if (Dir(m.name).empty() && Extension(m.name) == ".rse" && flies.empty())
+            flies = BinFliesObject(m.data);
     members.erase(std::remove_if(members.begin(), members.end(),
                                  [](const TpiWadMember &m) { return Dir(m.name).empty() && Extension(m.name) == ".rse"; }),
                   members.end());
-    members.push_back({item + ".RSE", LitterBinScript(item)});
+    members.push_back({item + ".RSE", LitterBinScript(item, flies)});
+    return !flies.empty();
 }
 
 // True when `members` (an item's converted files) hold the item's C mesh and no script of its own.
@@ -961,6 +1023,20 @@ std::string TpiPeepsSam(const Levels &levels, const std::string &world, Log &log
         out += SamLinesStarting(std::string(bytes.begin(), bytes.end()), {"WeatherEffects.QualityForHeatWaveLow"}, count);
     }
     log.text << "    TpiPeeps.sam: " << count << " lines\n";
+    return out;
+}
+
+// The world's TpiBins.sam (include/TpiBins.h, read by the game in the mod's worlds only, never as a settings table):
+// Theme Park Inc's litter bin values (LitterBin.Capacity, Dirty and FireRisk) from its levels/Standard.sam, as they are
+// (the remarks after the values too). The game sets the converted bins' CAPACITY, DIRTY and FIRERISK from them.
+std::string TpiBinsSam(const Levels &levels, Log &log) {
+    std::string out = "# TPI Worlds and Rides: Theme Park Inc's litter bin values, from the player's copy\n";
+    int count = 0;
+    if (const Entry *global = levels.find("standard.sam")) {
+        const Bytes bytes = levels.read(*global);
+        out += SamLinesStarting(std::string(bytes.begin(), bytes.end()), {"LitterBin."}, count);
+    }
+    log.text << "    TpiBins.sam: " << count << " lines\n";
     return out;
 }
 
@@ -1869,8 +1945,7 @@ void ConvertWorld(const Levels &levels, const Levels *addOn, const WorldSpec &sp
         const bool lakeRide = lake.id < 0 && ride && IsLakeRide(item, samText, lake);
         Converted c = ConvertMembers(item.members, &rideTable, &options, &coasterTable, what, log, lakeRide);
         const bool litterBin = item.outFolder == "features" && HoldsLitter(samText);
-        if (litterBin)
-            GiveLitterBinScript(c.members, item.name);
+        const bool binFlies = litterBin && GiveLitterBinScript(c.members, item.name);
         const bool script = item.outFolder == "features" && NeedsFeatureScript(c.members, item.name);
         if (script)
             c.members.push_back({item.name + ".RSE", FeatureScript(item.name)});
@@ -1889,7 +1964,8 @@ void ConvertWorld(const Levels &levels, const Levels *addOn, const WorldSpec &sp
         if (script)
             log.text << ", given a script that plays its build animation once";
         if (litterBin)
-            log.text << ", given Theme Park World's litter bin script (UsageInfo.HoldsLitter)";
+            log.text << ", given Theme Park Inc's litter bin script without fire or pranks (UsageInfo.HoldsLitter"
+                     << (binFlies ? ", its flies" : ", no flies") << ")";
         if (ripOffWas >= 0)
             log.text << ", RipOffOK " << ripOff << " (was " << ripOffWas << ")";
         if (madeChoosable)
@@ -2125,6 +2201,7 @@ void ConvertWorld(const Levels &levels, const Levels *addOn, const WorldSpec &sp
     standard.append = TicketThresholds(assets, spec, log);
     w.text("Standard.sam", FilterWorldSam(levels, world, "Standard.sam", TableFor("standard.sam", tables), standard, log));
     w.text("TpiPeeps.sam", TpiPeepsSam(levels, world, log));
+    w.text("TpiBins.sam", TpiBinsSam(levels, log));
     if (!lakeSam.empty())
         w.text("TpiLake.sam", lakeSam);
     if (!outside.empty())

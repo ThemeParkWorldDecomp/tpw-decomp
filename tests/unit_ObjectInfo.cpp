@@ -277,6 +277,9 @@ int32_t RSSE_Getvar(RSSE_SCRIPT* script, int32_t index) {
     ev("RSSE_Getvar", {lab(script), index});
     return static_cast<int32_t>(ret("RSSE_Getvar", 0));
 }
+// The TPI worlds' dirty bin effector (a port fix, port_fix tag mods) is taken off only in one of the mod's worlds,
+// never in this unit; it names the script setter.
+void RSSE_Setvar(RSSE_SCRIPT* script, int32_t index, int32_t value) { ev("RSSE_Setvar", {lab(script), index, value}); }
 
 void SCR_KillScript(int32_t handle) { ev("SCR_KillScript", {handle}); }
 

@@ -193,6 +193,11 @@ RideInfo* CObject::GetDBInfo() const {
 void CMap::RemoveRegionalEffector(RegionEffector effector, tag_IDX_TYPE<IDXTYPEUniqueNameMapId, uint16_t> cell) {
     ev("RemoveRegionalEffector", {lab(this), effector, cell.mIndex, Snap()});
 }
+// The TPI worlds' dirty bin effector (a port fix, port_fix tag mods) is put on only in one of the mod's worlds,
+// never in this unit; it names the map call.
+void CMap::AddRegionalEffector(RegionEffector effector, tag_IDX_TYPE<IDXTYPEUniqueNameMapId, uint16_t> cell) {
+    ev("AddRegionalEffector", {lab(this), effector, cell.mIndex, Snap()});
+}
 RideInfo* CRideDatabase::GetRideInfo(tag_IDX_TYPE<IDXTYPEUniqueNameObjectId, uint16_t> id) {
     ev("GetRideInfo", {this == &gRideDatabase, id.mIndex, Snap()});
     return ret("ri", 1) != 0 ? Ride() : nullptr;

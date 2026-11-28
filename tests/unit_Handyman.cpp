@@ -31,6 +31,7 @@
 #include "analyser.h"
 #include "calllog.h"
 #include "platform/arena.h"
+#include "rsse.h"
 
 using namespace calllog;
 
@@ -173,6 +174,11 @@ int32_t CObject::IsFlaggedForMaintenance() const {
 }
 void CObject::CleanFully() { ev("CObject::CleanFully", {lab(this)}); }
 void CObject::Reopen() { ev("CObject::Reopen", {lab(this)}); }
+// The TPI worlds' bin job (a port fix, port_fix tag mods) runs only in one of the mod's worlds, never in this unit;
+// it names the bin script's calls.
+RSSE_SCRIPT* RSSE_GetScriptPointer(int32_t) { return nullptr; }
+int32_t RSSE_Getvar(RSSE_SCRIPT*, int32_t) { return 0; }
+void RSSE_Setvar(RSSE_SCRIPT*, int32_t, int32_t) {}
 
 // ---- the map cell calls (the cell's offset from the map)
 void CMapCell::MarkForLitterCollection(tag_IDX_TYPE<IDXTYPEUniqueNameThingId, uint16_t> collector) {

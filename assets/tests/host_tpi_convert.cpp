@@ -673,6 +673,85 @@ const char* const kLakeBumper =
     "ColObjects[2].X 512\r\n"
     "Buoys[0].X 14\r\nBuoys[0].Y 4\r\nBuoys[1].X 16\r\nBuoys[1].Y 6\r\nBuoys[2].X 512\r\nBuoys[2].Y 512\r\n";
 
+// A Theme Park Inc litter bin script in littbin.RSE's form, shortened: its fourteen variables, its first use (CONTENTS
+// against DIRTY, then the flies: an object of kind `kind` at node 1, effect 9, group 2), the rest left out.
+Bytes TpiBinRse(uint32_t kind) {
+    const uint32_t program[] = {0x8000002f, 0x40000004, 0x40000000, 0x80000027, 0x40000004, 0x4000000b, 0x80000022, 0x20000000,
+                                0x80000008, kind,       1,          9,          2,          0x8000001f, 0x20000000};
+    Bytes d(0x34 + std::size(program) * 4 + 4 + 8, 0);
+    const uint32_t header[] = {0x45535352, 0x00010f51, 14, 20, 50, 0, 0, 0, 0x20646150, 0x20646150, 0x20646150, 0x20646150,
+                               static_cast<uint32_t>(std::size(program))};
+    for (size_t i = 0; i < std::size(header); ++i) Put32(d, i * 4, header[i]);
+    for (size_t i = 0; i < std::size(program); ++i) Put32(d, 0x34 + i * 4, program[i]);
+    Put32(d, 0x34 + std::size(program) * 4, 8);
+    const char label[] = "littbin";
+    std::copy(label, label + 8, d.begin() + 0x34 + std::size(program) * 4 + 4);
+    return d;
+}
+
+// A converted litter bin script run as src/game/rides/rsse.cpp's ProcessInstruction runs it, for the ops it has: a
+// variable word (0x40...) reads the variable and any other the low halfword signed, a jump goes to a label word
+// (0x20...), a compare or a variable read sets the answer the IFs test, YIELD ends the turn and ANIMWAIT (the build
+// animation, done at once here) waits for nothing. `uses` and `empties` say on which turns a visitor uses the bin and
+// a handyman empties it; the answer is the most flies objects (op 8, group 2) the bin had at once, and `contents` its
+// CONTENTS at the end, or -1 when the script went wrong.
+struct BinRun {
+    int32_t maxFlies = 0;
+    int32_t flies = 0;
+    int32_t contents = 0;
+    int32_t fliesVar = 0;
+    int32_t started = 0;   // op 8s run in all
+};
+BinRun RunBinScript(const Bytes& rse, int32_t dirty, int turns, int useEvery, int emptyEvery) {
+    BinRun r;
+    const uint32_t vars = Get32(rse, 8);
+    const uint32_t count = Get32(rse, 0x30);
+    std::vector<int32_t> v(vars, 0);
+    if (vars < 16) {
+        r.contents = -1;
+        return r;
+    }
+    v[11] = dirty;
+    std::vector<int32_t> groups;
+    int32_t answer = 0;
+    uint32_t pc = 0;
+    const auto word = [&](uint32_t at) { return at < count ? Get32(rse, 0x34 + at * 4) : 0xffffffffu; };
+    const auto data = [&](uint32_t w) { return (w & 0xff000000u) == 0x40000000u ? v[w ^ 0x40000000u] : static_cast<int32_t>(static_cast<int16_t>(w)); };
+    for (int t = 0; t < turns && r.contents >= 0; ++t) {
+        if (useEvery > 0 && t % useEvery == 0 && v[0] == 0) v[0] = 1;
+        if (emptyEvery > 0 && t % emptyEvery == emptyEvery - 1) v[1] = 1;
+        for (int step = 0; step < 50; ++step) {
+            const uint32_t op = word(pc++);
+            bool yield = false;
+            const auto jump = [&](uint32_t w) {
+                if ((w & 0xff000000u) == 0x20000000u) pc = w ^ 0x20000000u;
+                else r.contents = -1;
+            };
+            switch (op) {
+            case 0x80000003u: { const uint32_t w = word(pc++); v[w ^ 0x40000000u] = data(word(pc++)); answer = v[w ^ 0x40000000u]; break; }
+            case 0x80000006u: yield = true; break;
+            case 0x80000008u: { pc += 3; groups.push_back(data(word(pc++))); ++r.started; break; }
+            case 0x8000000au: { const int32_t g = data(word(pc++)); groups.erase(std::remove(groups.begin(), groups.end(), g), groups.end()); break; }
+            case 0x80000011u: pc += 2; break;
+            case 0x8000001fu: jump(word(pc++)); break;
+            case 0x80000021u: { const uint32_t w = word(pc++); if (answer != 0) jump(w); break; }
+            case 0x80000022u: { const uint32_t w = word(pc++); if (answer < 0) jump(w); break; }
+            case 0x80000025u: pc++; break;
+            case 0x80000026u: answer = v[word(pc++) ^ 0x40000000u]; break;
+            case 0x80000027u: { const uint32_t w = word(pc++); answer = v[w ^ 0x40000000u] - data(word(pc++)); break; }
+            case 0x8000002fu: { const uint32_t w = word(pc++); v[w ^ 0x40000000u] += data(word(pc++)); answer = v[w ^ 0x40000000u]; break; }
+            default: r.contents = -1; break;
+            }
+            if (yield || r.contents < 0) break;
+        }
+        r.flies = static_cast<int32_t>(std::count(groups.begin(), groups.end(), 2));
+        r.maxFlies = std::max(r.maxFlies, r.flies);
+    }
+    if (r.contents >= 0) r.contents = v[4];
+    r.fliesVar = v[14];
+    return r;
+}
+
 void MakeWorld(const fs::path& levels, const std::string& world, const std::string& tct) {
     const fs::path w = levels / world;
     WriteFile(w / "Standard.sam", B("MapInfo.HeightfieldWidth 96\nTicketBooth[0].PosX 40\nTicketBooth[1].PosY 41\nNumTicketBooths 2\n"
@@ -762,10 +841,12 @@ void MakeWorld(const fs::path& levels, const std::string& world, const std::stri
     WriteFile(w / "upgrades" / "fotobth.wad", Item("fotobth", 3700, "AddOn.UpgradesId 3112\nInfo.WhichUIType 1\nUsageInfo.InitPricePerUse 40\n"));
     WriteFile(w / "facilities" / "ftoilet.wad", Item("ftoilet", 3800));
     WriteFile(w / "facilities" / "info.wad", Item("info", 3801));
-    // The litter bin holds litter and has a script of its own (Theme Park Inc's fills and draws flies): it is given
-    // Theme Park World's.
+    // The litter bin holds litter and has a script of its own (Theme Park Inc's fills, draws flies, burns and is pranked):
+    // it is given Theme Park Inc's cut down, with its flies (op 8: the emitter's kind, node, effect and group; Land of
+    // Invention's kind 1, the other worlds' 2, as Theme Park Inc's bins have them).
     WriteFile(w / "facilities" / "litbin.wad",
-              Item("litbin", 3802, "UsageInfo.HoldsLitter 1\n", B("mesh"), {{"litbinc.MD2", B("mesh")}, {"litbin.RSE", B("tpi bin")}}));
+              Item("litbin", 3802, "UsageInfo.HoldsLitter 1\n", B("mesh"),
+                   {{"litbinc.MD2", B("mesh")}, {"litbin.RSE", TpiBinRse(world == "science" ? 1 : 2)}}));
     // The science world's staff room is "nstaff" (Arabian Nights' and Polar Zone's are "staffrm").
     WriteFile(w / "facilities" / "nstaff.wad", Item("nstaff", 3803));
     WriteFile(w / "facilities" / "Facilities.sam", B("Info.WhichUIType 5\n"));
@@ -1097,7 +1178,9 @@ void TestConvertTree(const fs::path& scratch) {
               B("MapInfo.HeightfieldWidth 1\r\nPeepInfo.ExitLevel\t400\r\nPeepInfo.StartingCashVarPc\t\t12\t\t% varience\r\n"
                 "PeepInfo.WeatherModifierFrequency\t3\r\n  PeepTypes[0].PreferredExcitement.StartingCash.BoredomThreshold.Generation\t9\t8\t7\t0\r\n"
                 "PeepTypes[0].SpeedMultiplier 0.5\r\n#PeepTypes[1].SpeedMultiplier 0.4\r\nPeepThirstWeatherEffects[2].Heatwave \t 2.0\r\n"
-                "PeepHungerWeatherEffects[0].Snow 1.0\r\nPeepHappinessWeatherEffects[1].Rain -1.5\r\nUmbrellaModifier 1\r\n"));
+                "PeepHungerWeatherEffects[0].Snow 1.0\r\nPeepHappinessWeatherEffects[1].Rain -1.5\r\nUmbrellaModifier 1\r\n"
+                "LitterBin.Capacity\t\t\t20\t\t// How much can it hold\r\nLitterBin.Dirty\t\t\t\t15\r\n"
+                "\tLitterBin.FireRisk\t\t\t5\t\t// burns from here\r\nLitterBins 3\r\n"));
     WriteFile(levels / "arabian" / "Standard.sam",
               B("MapInfo.HeightfieldWidth 96\nTicketBooth[0].PosX 40\nTicketBooth[1].PosY 41\nNumTicketBooths 2\n"
                 "#GoldenTicketLocal.Visitors\t\t7\n"
@@ -1278,20 +1361,47 @@ void TestConvertTree(const fs::path& scratch) {
         }
     }
     CHECK_EQ_STR(S(ReadFile(a / "features" / "end" / "end.RSE")), "its own");
-    // The litter bin's script (tpi_convert.cpp LitterBinScript): Space Zone's Spacbin.RSE without its use animation, one
-    // variable that a visitor's use sets and the script clears, in place of Theme Park Inc's in every world.
+    // The litter bin's script (tpi_convert.cpp LitterBinScript, converter 34): Theme Park Inc's without its use
+    // animation, fire and pranks, sixteen variables, the flies once (FLIES, var 14) and the world's own flies object,
+    // in place of Theme Park Inc's in every world.
     for (const char* world : {"arabian", "water", "science"}) {
         const Bytes script = ReadFile(out / world / "features" / "litbin" / "litbin.RSE");
-        CHECK(script.size() == 0x74 + 7);
-        if (script.size() == 0x74 + 7) {
-            const uint32_t header[] = {0x45535352, 0x00010f51, 1, 0, 50, 0, 0, 0};
+        const uint32_t kind = std::string(world) == "science" ? 1 : 2;
+        const uint32_t program[] = {
+            54,                                                                      // the word count
+            0x80000025, 0x10000000, 0x80000011, 0, 0, 0x80000006,                    // 0 TAG tag0, ANIMWAIT 0 0, 5 YIELD
+            0x80000026, 0x40000000, 0x80000021, 0x20000010,                          // 6 GETVAR USE, IFNZ 16
+            0x80000026, 0x40000001, 0x80000021, 0x20000029, 0x8000001f, 0x20000005,  // 10 GETVAR EMPTY, IFNZ 41, GOTO 5
+            0x8000002f, 0x40000004, 0x40000000, 0x80000003, 0x40000000, 0,           // 16 ADDVAR CONTENTS USE, SETVAR USE 0
+            0x80000027, 0x40000004, 0x4000000b, 0x80000022, 0x20000005,              // 22 CMPVAR CONTENTS DIRTY, IFNEG 5
+            0x80000026, 0x4000000e, 0x80000021, 0x20000005,                          // 27 GETVAR FLIES, IFNZ 5
+            0x80000003, 0x4000000e, 1, 0x80000008, kind, 1, 9, 2,                    // 31 SETVAR FLIES 1, OBJ kind 1 9 2
+            0x8000001f, 0x20000005,                                                  // 39 GOTO 5
+            0x80000003, 0x40000001, 0, 0x80000003, 0x40000004, 0,                    // 41 SETVAR EMPTY 0, SETVAR CONTENTS 0
+            0x8000000a, 2, 0x80000003, 0x4000000e, 0, 0x8000001f, 0x20000005,        // 47 KILLGROUP 2, SETVAR FLIES 0, GOTO 5
+            7};                                                                      // the text block's size
+        CHECK(script.size() == 0x34 + 54 * 4 + 4 + 7);
+        if (script.size() == 0x34 + 54 * 4 + 4 + 7) {
+            const uint32_t header[] = {0x45535352, 0x00010f51, 16, 0, 50, 0, 0, 0};
             for (size_t i = 0; i < std::size(header); ++i) CHECK(Get32(script, i * 4) == header[i]);
             CHECK_EQ_STR(S(Bytes(script.begin() + 0x20, script.begin() + 0x30)), "Pad Pad Pad Pad ");
-            const uint32_t program[] = {15,         0x80000025, 0x10000000, 0x80000011, 0, 0, 0x80000006, 0x80000026, 0x40000000,
-                                        0x80000020, 0x20000005, 0x80000003, 0x40000000, 0, 0x8000001f, 0x20000005, 7};
             for (size_t i = 0; i < std::size(program); ++i) CHECK(Get32(script, 0x30 + i * 4) == program[i]);
-            CHECK_EQ_STR(S(Bytes(script.begin() + 0x74, script.end())), std::string("litbin", 7));
+            CHECK_EQ_STR(S(Bytes(script.begin() + 0x34 + 54 * 4 + 4, script.end())), std::string("litbin", 7));
+            // Run: a use every 2 turns, never emptied: CONTENTS counts every use, one flies object from DIRTY on.
+            BinRun full = RunBinScript(script, 15, 200, 2, 0);
+            CHECK(full.contents == 100 && full.maxFlies == 1 && full.flies == 1 && full.started == 1 && full.fliesVar == 1);
+            // Emptied every 60 turns: the flies go each time and come back once the bin is dirty again.
+            BinRun emptied = RunBinScript(script, 15, 600, 2, 60);
+            CHECK(emptied.contents == 0 && emptied.maxFlies == 1 && emptied.flies == 0 && emptied.started == 10 && emptied.fliesVar == 0);
+            // Emptied before it gets dirty: no flies ever.
+            BinRun clean = RunBinScript(script, 15, 600, 4, 40);
+            CHECK(clean.contents == 0 && clean.maxFlies == 0 && clean.started == 0);
         }
+        // Theme Park Inc's litter bin values (include/TpiBins.h), as they are, in every world.
+        CHECK_EQ_STR(S(ReadFile(out / world / "TpiBins.sam")),
+                     "# TPI Worlds and Rides: Theme Park Inc's litter bin values, from the player's copy\n"
+                     "LitterBin.Capacity\t\t\t20\t\t// How much can it hold\nLitterBin.Dirty\t\t\t\t15\n"
+                     "LitterBin.FireRisk\t\t\t5\t\t// burns from here\n");
         size_t scripts = 0;
         for (const auto& entry : fs::directory_iterator(out / world / "features" / "litbin"))
             scripts += entry.path().extension() == ".RSE" || entry.path().extension() == ".rse";
