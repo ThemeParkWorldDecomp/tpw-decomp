@@ -36,8 +36,8 @@ add_library(LibArchive::LibArchive ALIAS tpw_archive)
 # LIBARCHIVE_STATIC: archive.h declares the functions for a static library (on Windows, not as imported from a DLL).
 target_compile_definitions(tpw_archive PUBLIC LIBARCHIVE_STATIC)
 target_compile_definitions(tpw_archive PRIVATE HAVE_CONFIG_H)
-# SYSTEM, so that <archive.h> is this folder's and the warnings of the port's own flags are not raised in the headers.
-target_include_directories(tpw_archive SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/libarchive)
+# Not SYSTEM, so that <archive.h> is this folder's even with another copy in /usr/local/include (third_party/ffmpeg says why).
+target_include_directories(tpw_archive PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/libarchive)
 target_include_directories(tpw_archive PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tpw_archive PUBLIC LibLZMA::LibLZMA ZLIB::ZLIB)
 if(WIN32)

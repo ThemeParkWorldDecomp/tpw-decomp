@@ -27,7 +27,8 @@ add_library(LibLZMA::LibLZMA ALIAS tpw_lzma)
 # LZMA_API_STATIC: lzma.h declares the functions for a static library (on Windows, not as imported from a DLL).
 target_compile_definitions(tpw_lzma PUBLIC LZMA_API_STATIC)
 target_compile_definitions(tpw_lzma PRIVATE HAVE_CONFIG_H)
-target_include_directories(tpw_lzma SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/liblzma/api)
+# Not SYSTEM, so that <lzma.h> is this folder's even with another copy in /usr/local/include (third_party/ffmpeg says why).
+target_include_directories(tpw_lzma PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/liblzma/api)
 target_include_directories(tpw_lzma PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/src/common

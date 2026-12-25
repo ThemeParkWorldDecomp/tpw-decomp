@@ -187,7 +187,7 @@ static void TestCounts() {
     CHECK_EQ(CountRecords(kEditionEur), 913);
     CHECK_EQ(CountRecords(kEditionGold), 36);
     CHECK_EQ(CountRecords(kEditionUs, true), 776);   // all but the program (optional) and bfj.mov and BFj2.mov (never opened)
-    CHECK_EQ(CountRecords(kEditionEur, true), 860);
+    CHECK_EQ(CountRecords(kEditionEur, true), 843);   // not the side files, the two films as above, nor data/Init/400 (never read)
     CHECK_EQ(CountRecords(kEditionGold, true), 35);   // all but RideConfig.txt (optional: the built-in table places the rides)
     CHECK_EQ(CountRecords(kEditionUs | kEditionEur), 779 + 913 - 71);
 
@@ -266,7 +266,7 @@ static void TestPcEditions() {
     CHECK_EQ(CountRecords(kEditionUsPc), 749);
     CHECK_EQ(CountRecords(kEditionUsPc, true), 748);   // all but fonts.wad, read through its members
     CHECK_EQ(CountRecords(kEditionEurPc), 817);
-    CHECK_EQ(CountRecords(kEditionEurPc, true), 816);
+    CHECK_EQ(CountRecords(kEditionEurPc, true), 799);   // likewise, and not the 17 pictures of data/Init/400 (never read)
     for (Edition e : {kEditionUsPc, kEditionEurPc}) {
         const char* lang = e == kEditionUsPc ? "American" : "English";
         size_t fonts = 0, movies = 0, text = 0;

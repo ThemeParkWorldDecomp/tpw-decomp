@@ -10,8 +10,8 @@ add_library(ZLIB::ZLIB ALIAS tpw_zlib)
 # the port builds on.
 target_compile_definitions(tpw_zlib PUBLIC HAVE_UNISTD_H=1 HAVE_STDARG_H=1)
 target_compile_definitions(tpw_zlib PRIVATE ZLIB_BUILD)
-# SYSTEM, so that <zlib.h> is this folder's and the warnings of the game's own flags are not raised in the headers.
-target_include_directories(tpw_zlib SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# Not SYSTEM, so that <zlib.h> is this folder's even with another copy in /usr/local/include (third_party/ffmpeg says why).
+target_include_directories(tpw_zlib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # Linked into shared test libraries as well as the launcher; zlib's C is not ours to warn about.
 set_target_properties(tpw_zlib PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET default)
 target_compile_options(tpw_zlib PRIVATE -w)

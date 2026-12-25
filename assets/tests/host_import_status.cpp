@@ -81,6 +81,20 @@ void EditionCases(Edition edition) {
         assert(!status.gaps[0].effect.empty());
     }
 
+    // The 400 pixel wide start pictures, which the game never reads: a European pressing without them plays (a 2005 disc).
+    if (!IsUsGame(edition)) {
+        present = Full(edition);
+        size_t unread = 0;
+        for (size_t i = 0; i < present.size(); ++i)
+            if ((ManifestRecords()[i].editions & edition) && std::strstr(ManifestRecords()[i].dest, "data/Init/400/") == ManifestRecords()[i].dest)
+                present[i] = 0, ++unread;
+        status = DescribeEdition(edition, present);
+        assert(unread == 17 && status.unlocked && status.gaps.empty());
+        assert(status.required == full.required && status.requiredPresent == full.required);
+        present[Index(edition, "data/Init/640/Welcome.tga")] = 0;   // one it does read
+        assert(!DescribeEdition(edition, present).unlocked);
+    }
+
     // Edited settings count only when present. A missing SAM still requires the player's own disc.
     present = Full(edition);
     const size_t sam = Index(edition, "data/med.sam");
