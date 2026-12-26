@@ -231,8 +231,8 @@ int32_t CSky::Init() {
 }
 
 // Samples the colour texture on a 16 x 16 grid: one colour per grid point, 0xRRGGBBAA.
-// Pixel data is the Mac's byte for byte on every host (NOTES, the pixel converter's "byte
-// order decision"), so the words the original loads are put together from bytes here.
+// The 16-bit texel formats are words in the host's order, as the pixel converter and the
+// wavelet decoders write them (platform/upixels.cpp); the 32-bit ones are bytes, red first.
 void CSky::InitColors() {
     if (mColorTexture == nullptr) return;
     const int32_t stepX = mColorTexture->mWidth / 16;
@@ -248,9 +248,10 @@ void CSky::InitColors() {
             if (format == 2 || format == 4) {
                 const uint16_t pitch = static_cast<uint16_t>(mColorTexture->mPitch);
                 const uint8_t* p = data + static_cast<intptr_t>(((startY + row * stepY) * pitch + startX + column * stepX) * 2);
-                const uint32_t pixel = static_cast<uint32_t>(p[0]) << 8 | p[1];
-                color = ((pixel & 0xf) << 4) | ((pixel & 0xf0) << 8) | ((pixel & 0xf000) << 16) |
-                        ((pixel & 0xf00) << 12) | 0x080808ffu;
+                uint16_t pixel;
+                std::memcpy(&pixel, p, sizeof pixel);
+                color = ((pixel & 0xfu) << 4) | ((pixel & 0xf0u) << 8) | ((pixel & 0xf000u) << 16) |
+                        ((pixel & 0xf00u) << 12) | 0x080808ffu;
             } else {
                 const uint8_t* p = data + static_cast<intptr_t>(((startY + row * stepY) * mColorTexture->mPitch + startX + column * stepX) * 4);
                 color = static_cast<uint32_t>(p[0]) << 24 | static_cast<uint32_t>(p[1]) << 16 |

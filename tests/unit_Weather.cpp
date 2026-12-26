@@ -218,15 +218,14 @@ int64_t tpw_weather_op(int32_t op, const int32_t* a) {
         (*slot)->mFlags = a[5];
         return 0;
     }
-    case 28: { // A texture: the same BYTES on both sides (pixel data is the Mac's byte for byte).
+    case 28: { // A texture: the same 16-bit WORDS on both sides (texels are in the host's order), the same BYTES for 32 bits.
         gei_TextureSettings.mFormat = a[0];
         const uint32_t seed = a[1];
         auto* bytes = reinterpret_cast<uint8_t*>(gPixels);
         if (a[0] == 2 || a[0] == 4) {
             for (uint32_t i = 0; i < 256 * 256; ++i) {
-                const uint32_t value = (seed + i * 40503u) & 0xffffu;
-                bytes[2 * i] = static_cast<uint8_t>(value >> 8);
-                bytes[2 * i + 1] = static_cast<uint8_t>(value);
+                const auto value = static_cast<uint16_t>(seed + i * 40503u);
+                std::memcpy(bytes + 2 * i, &value, sizeof value);
             }
         } else {
             for (uint32_t i = 0; i < 256 * 256; ++i) {
