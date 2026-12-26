@@ -128,6 +128,9 @@ void tpw_back_get(const CDrawToBackBuffer* b, void** data, int32_t* whb) {
     whb[1] = b->mHeight;
     whb[2] = b->mBytesPerPixel;
 }
+int32_t tpw_splash_portfix() {
+    return 0;
+}
 int32_t* tpw_splash_first() { return &gSplashFirst; }
 uint32_t* tpw_splash_start() { return &gSplashStartMs; }
 

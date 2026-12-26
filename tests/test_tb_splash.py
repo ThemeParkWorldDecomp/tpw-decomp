@@ -420,8 +420,28 @@ def rcase(r, back=True):
                     [-1, 0, 1, 2, 0x7fff]))
 
 
+class InitTest(FnTest):
+    """FnTest, for a build with the port's fixes with the two things its CSplash::Init does otherwise (unit smallres, the comments
+    in src/engine/tb_splash.cpp) taken out of the case, on both sides: a width between the original's three, whose folder the port
+    names after the next larger one (700 becomes 800), and a welcome.tga that does not load, which the port does not stop at.
+    tests/host_splash_sizes.cpp checks those. A build without the fixes runs every case as it is."""
+
+    def run_case(self, runner, case):
+        if F(runner.lib, "tpw_splash_portfix", I32)() == 1:
+            flags, width, *rest = case["disp"]
+            if 640 < width < 1024:
+                width = 800 if width <= 800 else 1024
+            images = list(case["images"])
+            if case["frames"] >= 0:   # (negative: the fixed layout, which lays nothing over the picture)
+                n = 1 if case["first"] else 0
+                ok, w, h, data = images[n]
+                images[n] = (True, w, h, data if ok else bytes(w * h * 4))
+            case = dict(case, disp=(flags, width, *rest), images=images)
+        return FnTest.run_case(self, runner, case)
+
+
 def splash_test(name, label, host_fn, args_ppc=lambda e, c: [], args_host=lambda h, c: [], argtypes=(),
-                rnd=rcase, edge=None, back_only=False):
+                rnd=rcase, edge=None, back_only=False, test=FnTest):
     def ppc(emu, c):
         ppc_side(emu, c)
         if back_only:
@@ -443,7 +463,7 @@ def splash_test(name, label, host_fn, args_ppc=lambda e, c: [], args_host=lambda
         h.start()
         ret = F(lib, host_fn, I32, VP, *argtypes)(obj, *args_host(h, c))
         return h.observe(obj, ret)
-    return FnTest(name, ppc, host, rnd=rnd, edge=edge)
+    return test(name, ppc, host, rnd=rnd, edge=edge)
 
 
 def str_ppc(emu, s):
@@ -519,7 +539,7 @@ TESTS = [
                 args_ppc=lambda e, c: [str_ppc(e, c["language"]), str_ppc(e, c["path"]), T.u32(c["frames"])],
                 args_host=lambda h, c: [str_host(h, c["language"]), str_host(h, c["path"]), c["frames"]],
                 argtypes=[ctypes.c_char_p, ctypes.c_char_p, I32], rnd=lambda r: rcase(r, back=False),
-                edge=lambda: init_edges() + init_clock_edges()),
+                edge=lambda: init_edges() + init_clock_edges(), test=InitTest),
     splash_test("CSplash::Close", "Close__7CSplashFv", "tpw_CSplash_Close", edge=close_edges),
     splash_test("CSplash::WinProgressBar", "WinProgressBar__7CSplashFv", "tpw_CSplash_WinProgressBar"),
     splash_test("CSplash::InterpolateSplash", "InterpolateSplash__7CSplashFv", "tpw_CSplash_InterpolateSplash"),
