@@ -4,8 +4,8 @@
 # targets (tpw_legacy, the platform tests) build only some functions of a file. Such a target does not compile the file
 # as it is: it compiles a copy in the build folder in which every other external definition is a declaration. The
 # slicer indexes each file once per set of flags (with the compiler's own libclang, the target's definitions and
-# include folders) and makes each target's copy from the index and its list. A unit without a keep list keeps nothing
-# of its src files.
+# include folders, and the bundled zlib's) and makes each target's copy from the index and its list. A unit without a
+# keep list keeps nothing of its src files.
 #
 # tpw_slice(TARGET <target> NAME <name> KEEP|DROP <definition>... [SOURCES <path under src/>...]) gives <target> the
 # copies of its src files (of the given SOURCES only, when there are any) that keep the KEEP definitions, or every
@@ -78,6 +78,9 @@ function(_tpw_slice_target target name mode list only included)
     message(FATAL_ERROR "slicer: ${target} has a generator expression the index cannot follow")
   endif()
   list(REMOVE_DUPLICATES incs)
+  # zlib.h (src/bullfrog/LbZLib.cpp) is the bundled zlib's, in the index as in the target, which gets it by linking ZLIB::ZLIB.
+  get_target_property(zlib_incs ZLIB::ZLIB INTERFACE_INCLUDE_DIRECTORIES)
+  list(APPEND incs ${zlib_incs})
 
   string(TOLOWER ${mode} option)
   set(list_file ${out}/${name}/${option}.txt)
