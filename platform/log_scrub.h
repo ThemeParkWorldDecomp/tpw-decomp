@@ -6,9 +6,12 @@
 //   the home folder          ~  (Windows: %USERPROFILE%); the system's spellings of it, and /Users/NAME, /home/NAME and
 //                            C:\Users\NAME of any account, which also cover a name the system spells differently
 //   other folders of NAME    a Windows folder moved out of the home (APPDATA, LOCALAPPDATA, TEMP, OneDrive) keeps its
-//                            variable's name; /Volumes/NAME is /Volumes/<volume>; /var/folders/xx/hash is /var/folders/<id>;
-//                            "OneDrive - Company" is OneDrive
-//   the account name         <user>, only where it is plainly the name: after user=, username:, login=, owner: and the like
+//                            variable's name; /Volumes/NAME is /Volumes/<volume>; a drive a Linux desktop mounted,
+//                            /media/NAME/LABEL or /run/media/NAME/LABEL, is /media/<user>/<volume>; /var/folders/xx/hash
+//                            is /var/folders/<id>; "OneDrive - Company" is OneDrive
+//   the account name         <user>, only where it is plainly the name: after user=, username:, login=, owner: and the like,
+//                            before an @ and a computer (sam@pc), and as a whole folder's name anywhere in a path that
+//                            begins at a root, a drive, a home or a dot (/mnt/games/sam/x, D:\sam\x), whatever its case
 //   the computer name        <computer>, wherever it stands as a word of its own (at least 4 letters, and not a word such
 //                            as "localhost" or "desktop")
 //   Windows SIDs (S-1-5-21-...), MAC addresses and IPv4 addresses   <sid>, <mac>, <ip>
@@ -16,8 +19,10 @@
 // changes nothing, so the export can scrub again what the log file already holds.
 //
 // A name that is also an ordinary word ("Max", "Sam", "data") is therefore never replaced just for being that word: it
-// goes only inside the home path, after a key such as user=, or (the computer name) when it is a word of its own and long
-// enough. The text "Max has a max of 3" is left alone for a user called Max.
+// goes only inside a path, after a key such as user=, or (the computer name) when it is a word of its own and long
+// enough. The text "Max has a max of 3" is left alone for a user called Max, and so is "min/max", which begins at no root;
+// a name that every system has folders of ("data", "games", "home") is not looked for in paths outside the home.
+// Not found: the name as a part of a folder's name ("sam-backup").
 //
 // The engine is inline and allocates nothing while it scrubs (it reads an identity built once), so the log file can use it in
 // a signal handler and the platform files that include log_file.h need nothing linked. The identity of this computer is
@@ -52,6 +57,7 @@ struct ScrubInputs {
 struct ScrubName {
     std::string text;
     bool blind = false;   // match without regard to case
+    bool folder = false;  // an account name that says who it is as a folder's name too (not "data" or "games")
 };
 
 // ScrubInputs, ready: sorted longest first, the computer names widened to their short forms and the unsafe ones dropped.
@@ -142,6 +148,47 @@ inline size_t SegmentEnd(const char* in, size_t n, size_t from, bool quoted) {
 
 inline bool QuoteBefore(const char* in, size_t i) { return i > 0 && (in[i - 1] == '"' || in[i - 1] == '\''); }
 
+// Whether the name at in[i...j) is a whole part of a path that begins at a root: "/mnt/sam/x", "D:\sam\x", "~/old/sam",
+// "../sam", but not "min/max". Looks back for where the path begins, over at most kPathBack bytes. A folder's name may hold
+// spaces, so with a separator on both sides of the name the look goes on past one ("/mnt/My Games/sam/x"); without the second
+// separator the text before a space is another word ("/usr/lib has min/max").
+inline constexpr size_t kPathBack = 1024;
+inline bool FolderInPath(const char* in, size_t n, size_t i, size_t j) {
+    if (i == 0 || !IsSep(static_cast<unsigned char>(in[i - 1]))) return false;
+    const bool closed = j < n && IsSep(static_cast<unsigned char>(in[j]));
+    if (!closed && !NameEndsAt(in, n, j)) return false;
+    const size_t last = i > kPathBack ? i - kPathBack : 0;
+    for (size_t k = i; k-- > last;) {
+        const unsigned char c = static_cast<unsigned char>(in[k]);
+        if (c < 0x20 || c == '"' || c == '|' || c == '*' || c == '?') return false;
+        if (c == ' ' && (!closed || (k > 0 && (in[k - 1] == ',' || in[k - 1] == ';' || in[k - 1] == ':')))) return false;
+        if (!IsSep(c)) continue;
+        // "/sam" alone could be an option or the end of a fraction; "/sam/", "/mnt/sam", "D:\sam" and "~/sam" are folders.
+        if (k == 0) return closed || k + 1 < i;
+        const unsigned char before = static_cast<unsigned char>(in[k - 1]);
+        bool begins = PathStartsAt(in, k) && before != '>';   // (a > ends a piece another rule wrote: the path goes on)
+        bool rooted = before == ':' || before == '%';
+        if (before == '~') begins = rooted = k == 1 || !NameChar(static_cast<unsigned char>(in[k - 2]));
+        if (before == '.') {   // "./" and "../"
+            size_t dots = k - 1;
+            while (dots > 0 && in[dots - 1] == '.') --dots;
+            begins = rooted = dots == 0 || !(NameChar(static_cast<unsigned char>(in[dots - 1])) || IsSep(static_cast<unsigned char>(in[dots - 1])));
+        }
+        if (begins && (closed || rooted || k + 1 < i)) return true;
+    }
+    return false;
+}
+
+// Whether a computer follows the @ at in[at]: a letter, a piece another rule wrote, or an address (digits with two dots).
+inline bool HostAfterAt(const char* in, size_t n, size_t at) {
+    if (at + 1 >= n || in[at] != '@') return false;
+    size_t k = at + 1;
+    if (IsAlpha(static_cast<unsigned char>(in[k])) || in[k] == '<') return true;
+    int dots = 0;
+    for (; k < n && (IsDigit(static_cast<unsigned char>(in[k])) || in[k] == '.'); ++k) dots += in[k] == '.';
+    return dots >= 2;
+}
+
 // A rule's answer: copy `keep` bytes of the text as they are, drop the next `skip`, and write the piece.
 struct Match {
     size_t keep = 0;
@@ -200,6 +247,20 @@ inline bool MatchGeneric(const char* in, size_t n, size_t i, Match& m) {
                 m.Piece("<volume>");
                 return true;
             }
+        }
+        // /media/NAME/LABEL and /run/media/NAME/LABEL, where a path begins: a drive a Linux desktop mounted for NAME
+        for (const char* media : {"/run/media/", "/media/"}) {
+            const size_t length = std::strlen(media);
+            if (i + length > n || std::memcmp(in + i, media, length) != 0 || !PathStartsAt(in, i)) continue;
+            const bool quoted = QuoteBefore(in, i);
+            const size_t nameEnd = SegmentEnd(in, n, i + length, quoted);
+            if (nameEnd == i + length || nameEnd >= n || in[nameEnd] != '/') continue;
+            const size_t labelEnd = SegmentEnd(in, n, nameEnd + 1, quoted);
+            if (labelEnd == nameEnd + 1) continue;
+            m.keep = length;
+            m.skip = labelEnd - (i + length);
+            m.Piece("<user>/<volume>");
+            return true;
         }
         // /var/folders/xx/hash: the per-user temporary folder's name, which names the account
         if (i + 13 <= n && std::memcmp(in + i, "/var/folders/", 13) == 0) {
@@ -344,6 +405,18 @@ inline bool MatchAt(const ScrubIdentity* id, const char* in, size_t n, size_t i,
             }
         }
         if (IsAlpha(c) && MatchUserKey(*id, in, n, i, m)) return true;
+        if (i == 0 || !(NameChar(static_cast<unsigned char>(in[i - 1])) || in[i - 1] == '.')) {
+            for (const ScrubName& user : id->users) {
+                const size_t end = i + user.text.size();
+                const bool address = PathMatches(in, n, i, user.text, user.blind) && HostAfterAt(in, n, end);
+                if (!address && !(user.folder && PathMatches(in, n, i, user.text, user.blind || user.text.size() >= 3) &&
+                                  FolderInPath(in, n, i, end)))
+                    continue;
+                m.skip = user.text.size();
+                m.Piece("<user>");
+                return true;
+            }
+        }
     }
     return false;
 }
@@ -400,11 +473,20 @@ inline ScrubIdentity MakeScrubIdentity(const ScrubInputs& inputs) {
         for (char& ch : text) ch = static_cast<char>(scrub_detail::Fold(static_cast<unsigned char>(ch)));
         return text;
     };
+    // Folders every system or game has: such a name is not taken for the player's in a path.
+    static const char* const kFolders[] = {"home", "users", "user", "root", "media", "volumes", "run", "mnt", "opt", "usr", "var", "tmp",
+                                           "temp", "bin", "lib", "lib64", "etc", "srv", "local", "share", "shared", "public", "system",
+                                           "library", "applications", "windows", "program files", "games", "game", "data", "init", "logs",
+                                           "saves", "mods", "music", "sound", "movies", "downloads", "documents", "desktop", "steam", "wine",
+                                           "src", "source", "build", "include", "tools", "test", "backup", "disk", "drive"};
     const auto addUser = [&](const std::string& name) {
         if (name.empty()) return;
+        const std::string low = lower(name);
         for (const ScrubName& have : id.users)
-            if (lower(have.text) == lower(name)) return;
-        id.users.push_back({name, inputs.windows});
+            if (lower(have.text) == low) return;
+        bool folder = name.size() >= 2;
+        for (const char* word : kFolders) folder = folder && low != word;
+        id.users.push_back({name, inputs.windows, folder});
     };
     for (const std::string& raw : inputs.homes) {
         const std::string home = trimmed(raw);
