@@ -6,6 +6,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <system_error>
 
 #include "source.h"
 #include "../platform/path_text.h"
@@ -74,7 +75,7 @@ public:
         return OpenFileBlob(items_[static_cast<size_t>(entry.id)].disk, err);
     }
 
-    bool Scan(const std::string& root, std::string& err) {
+    bool Scan(const std::string& root, std::string& err, std::vector<std::string>* skipped) {
         std::error_code ec;
         fs::path base(root);
         if (!fs::is_directory(base, ec)) {
@@ -91,12 +92,22 @@ public:
             err = "cannot read " + root + ": " + ec.message();
             return false;
         }
+        // The iterator says nothing of a folder it leaves out, so each one is opened here once more, only to ask.
+        auto noteSkipped = [skipped](const fs::path& folder) {
+            if (!skipped) return;
+            std::error_code denied;
+            fs::directory_iterator probe(folder, denied);
+            if (denied == std::errc::permission_denied)
+                skipped->push_back(tpw::GenericPathText(folder) + " (" + denied.message() + ")");
+        };
+        noteSkipped(base);
         for (; it != end; it.increment(ec)) {
             if (ec) {
                 err = "cannot read " + root + ": " + ec.message();
                 return false;
             }
             std::error_code e2;
+            if (skipped && it->is_directory(e2) && !it->is_symlink(e2)) noteSkipped(it->path());
             if (!it->is_regular_file(e2) || it->is_symlink(e2)) continue;
             uint64_t size = it->file_size(e2);
             if (e2) continue;
@@ -154,10 +165,10 @@ private:
 
 }  // namespace
 
-std::unique_ptr<Source> OpenFolder(const std::string& path, std::string& err) {
+std::unique_ptr<Source> OpenFolder(const std::string& path, std::string& err, std::vector<std::string>* skipped) {
     try {
         auto s = std::make_unique<FolderSource>();
-        if (!s->Scan(path, err)) return nullptr;
+        if (!s->Scan(path, err, skipped)) return nullptr;
         return s;
     } catch (...) {
         err = "cannot read " + path;

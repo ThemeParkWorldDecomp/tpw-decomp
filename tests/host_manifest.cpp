@@ -187,7 +187,7 @@ static void TestCounts() {
     CHECK_EQ(CountRecords(kEditionEur), 913);
     CHECK_EQ(CountRecords(kEditionGold), 36);
     CHECK_EQ(CountRecords(kEditionUs, true), 776);   // all but the program (optional) and bfj.mov and BFj2.mov (never opened)
-    CHECK_EQ(CountRecords(kEditionEur, true), 843);   // not the side files, the two films as above, nor data/Init/400 (never read)
+    CHECK_EQ(CountRecords(kEditionEur, true), 826);   // not the side files, the two films, nor data/Init/400 and 512 (never read)
     CHECK_EQ(CountRecords(kEditionGold, true), 35);   // all but RideConfig.txt (optional: the built-in table places the rides)
     CHECK_EQ(CountRecords(kEditionUs | kEditionEur), 779 + 913 - 71);
 
@@ -264,9 +264,9 @@ static void TestCounts() {
 
 static void TestPcEditions() {
     CHECK_EQ(CountRecords(kEditionUsPc), 749);
-    CHECK_EQ(CountRecords(kEditionUsPc, true), 748);   // all but fonts.wad, read through its members
+    CHECK_EQ(CountRecords(kEditionUsPc, true), 744);   // all but fonts.wad (its members are read) and data/init/512 (never read)
     CHECK_EQ(CountRecords(kEditionEurPc), 817);
-    CHECK_EQ(CountRecords(kEditionEurPc, true), 799);   // likewise, and not the 17 pictures of data/Init/400 (never read)
+    CHECK_EQ(CountRecords(kEditionEurPc, true), 782);   // likewise, and not the 34 pictures of data/Init/400 and 512
     for (Edition e : {kEditionUsPc, kEditionEurPc}) {
         const char* lang = e == kEditionUsPc ? "American" : "English";
         size_t fonts = 0, movies = 0, text = 0;
@@ -301,6 +301,11 @@ static void TestPcEditions() {
             const ManifestRecord* legal = FindByDest(e, (init + "legal.tga").c_str());
             const ManifestRecord* original = FindByDest(e, (init + "Legal_" + lang + ".tga").c_str());
             CHECK(legal != nullptr && original != nullptr);
+            // the game reads the folders 640 to 1024 wide only (CSplash::Init): 512's pictures are written when found
+            if (legal && original) {
+                const unsigned required = std::strcmp(res, "512") != 0 ? kFlagRequired : 0;
+                CHECK((legal->flags & kFlagRequired) == required && (original->flags & kFlagRequired) == required);
+            }
             if (legal && original) CHECK(std::memcmp(RecordHash(*legal, 0).sha256, RecordHash(*original, 0).sha256, 32) == 0);
         }
     }

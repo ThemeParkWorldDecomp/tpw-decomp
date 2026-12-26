@@ -104,8 +104,11 @@ struct EditionStatus {
     size_t records = 0, present = 0;             // every record of the edition, optional ones included
     size_t required = 0, requiredPresent = 0;
     size_t files = 0, filesPresent = 0;          // records that are files of their own, not .rsrc/.finfo side files
+    // of those files, the ones Play waits for: not the optional ones or the films. One is present with the side files it
+    // needs (a Mac font's resource fork), so all of them are present exactly when the edition is unlocked.
+    size_t needed = 0, neededPresent = 0;
     size_t missing[3] = {};                      // required records still missing, by the disc they come from (DiscSource)
-    size_t missingFiles[3] = {};                 // the same, counting files of their own only
+    size_t missingFiles[3] = {};                 // the same in files of their own, one without a side file it needs too
     uint64_t bytesPresent = 0;
     bool unlocked = false;                       // every required record is present
     size_t edited = 0;                           // present .sam files kept as the player's edit (EditedFiles)
@@ -303,6 +306,9 @@ struct ImporterConfig {
     // after other games are recognised; it may only write its own isolated content, and reports its counts/errors.
     std::function<SupplementResult(Source&, const std::atomic<bool>&)> sourceSupplement;
     std::function<std::vector<LanguageStatus>()> extraLanguages;
+    // Takes one line at a time for the log file (never the window), such as a folder of the drop that could not be
+    // opened. Called on the thread the import runs on. Unset: nothing is said.
+    std::function<void(const std::string&)> log;
 };
 
 class Importer {

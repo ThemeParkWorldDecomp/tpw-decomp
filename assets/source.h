@@ -88,7 +88,9 @@ std::shared_ptr<Blob> OpenEntryBlob(std::shared_ptr<Source> source, const Entry&
 
 // ---- Sources
 // A folder; resource forks are the x.rsrc side files of x (listed as the Rsrc entry of x) or, on macOS, the real fork.
-std::unique_ptr<Source> OpenFolder(const std::string& path, std::string& err);
+// A folder in it (or the folder itself) that the player may not open is left out, as if it were empty; `skipped`, when
+// given, gets one line for each: its path and the system's reason.
+std::unique_ptr<Source> OpenFolder(const std::string& path, std::string& err, std::vector<std::string>* skipped = nullptr);
 // A zip archive (stored and deflate entries, zip64, data descriptors).
 std::unique_ptr<Source> OpenZip(std::shared_ptr<Blob> blob, std::string& err);
 // A 7-Zip, RAR (2.9 to 4) or RAR 5 archive (archive_source.cpp), given as its volumes in order (one for an archive in

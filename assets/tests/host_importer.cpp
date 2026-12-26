@@ -1872,6 +1872,88 @@ void TestInstallers(const std::string& scratch) {
     RemoveTree(drop);
 }
 
+// A folder of a drop that cannot be opened is passed over: one line for the log file each (its path and the system's
+// reason), and the import is the same as without it.
+void TestSkippedFolders(const std::string& scratch) {
+    std::printf("folders that cannot be opened\n");
+    const std::string drop = scratch + "/skipped-drop", locked = drop + "/disc/data/locked", inner = locked + "/inner";
+    const auto unlock = [&] {
+        std::error_code ec;
+        for (const std::string& path : {drop + "/top", locked, drop + "/disc/second"})
+            fs::permissions(path, fs::perms::owner_all, fs::perm_options::replace, ec);
+    };
+    unlock();   // what a stopped run left
+    RemoveTree(drop);
+    WriteFile(drop + "/disc/data/Movies/notes.txt", Junk(7));
+    WriteFile(drop + "/disc/last.txt", Junk(9));
+    WriteFile(inner + "/hidden.txt", Junk(11));
+    WriteFile(drop + "/disc/second/hidden.txt", Junk(13));
+    WriteFile(drop + "/top/hidden.txt", Junk(15));
+    fs::create_directories(drop + "/disc/empty");
+    std::error_code ec;
+    fs::create_directory_symlink(locked, drop + "/disc/link", ec);   // never followed (Windows may refuse to make it)
+
+    struct Run { ImportReport report; std::vector<std::string> lines; };
+    int runs = 0;
+    const auto import = [&](const std::string& path, bool log) {
+        const std::string root = scratch + "/skipped-data-" + std::to_string(++runs);
+        RemoveTree(root);
+        Run run;
+        ImporterConfig cfg;
+        cfg.dataRoot = root;
+        if (log) cfg.log = [&run](const std::string& line) { run.lines.push_back(line); };
+        Importer imp(cfg);
+        std::string err;
+        CHECK(imp.Open(err));
+        run.report = imp.Import({path});
+        Events(imp);
+        RemoveTree(root);
+        return run;
+    };
+    Run open = import(drop + "/disc", true);
+    CHECK(open.lines.empty());
+    CHECK_EQ(open.report.unknownFiles, 4);
+
+    // Windows' read-only mark on a folder stops nothing, and root opens any folder: nothing to skip there.
+#ifdef _WIN32
+    Skip("folders that cannot be opened: Windows has no mode 000");
+#else
+    for (const std::string& path : {drop + "/top", locked, drop + "/disc/second"})
+        fs::permissions(path, fs::perms::none, fs::perm_options::replace);
+    fs::directory_iterator probe(locked, ec);
+    if (!ec) {
+        Skip("folders that cannot be opened: this user opens every folder");
+    } else {
+        const std::string reason = " (" + ec.message() + ")", says = "import: a folder that cannot be opened was skipped: ";
+        Run run = import(drop + "/disc", true);
+        std::sort(run.lines.begin(), run.lines.end());
+        for (const std::string& line : run.lines) std::printf("  %s\n", line.c_str());
+        CHECK_EQ(run.lines.size(), 2);
+        const auto ends = [](const std::string& line, const std::string& end) {
+            return line.size() >= end.size() && line.compare(line.size() - end.size(), end.size(), end) == 0;
+        };
+        if (run.lines.size() == 2) {
+            CHECK(run.lines[0].find(says) == 0 && ends(run.lines[0], "/disc/data/locked" + reason));
+            CHECK(run.lines[1].find(says) == 0 && ends(run.lines[1], "/disc/second" + reason));
+        }
+        CHECK(run.report.errors.empty());
+        CHECK_EQ(run.report.unknownFiles, 2);   // the two files beside them are read as ever
+
+        // the dropped folder itself
+        Run top = import(drop + "/top", true);
+        CHECK_EQ(top.lines.size(), 1);
+        CHECK(!top.lines.empty() && top.lines[0].find(says) == 0 && ends(top.lines[0], "/top" + reason));
+
+        // no log: the same report
+        Run quiet = import(drop + "/disc", false);
+        CHECK(quiet.lines.empty() && quiet.report.Summary() == run.report.Summary());
+        CHECK(quiet.report.errors == run.report.errors && quiet.report.unknownFiles == run.report.unknownFiles);
+    }
+#endif
+    unlock();
+    RemoveTree(drop);
+}
+
 void TestDamagedContainers(const std::string& scratch) {
     std::printf("damaged containers\n");
     std::string root = scratch + "/damaged-data", drop = scratch + "/damaged-drop";
@@ -3356,6 +3438,13 @@ int main() {
         std::printf("importer: %d passed, %d failed, %d skipped\n", g_pass, g_fail, g_skip);
         return g_fail == 0 ? 0 : 1;
     }
+    // TPW_TEST_ONLY=folders runs the test of the folders that cannot be opened alone.
+    if (Env("TPW_TEST_ONLY") == "folders") {
+        TestSkippedFolders(scratch);
+        RemoveTree(scratch);
+        std::printf("importer: %d passed, %d failed, %d skipped\n", g_pass, g_fail, g_skip);
+        return g_fail == 0 ? 0 : 1;
+    }
     // TPW_TEST_ONLY=ps1 runs the PlayStation recognition tests alone.
     if (Env("TPW_TEST_ONLY") == "ps1") {
         TestPlayStation(scratch);
@@ -3377,6 +3466,7 @@ int main() {
     TestSamReadCheck();
     TestOriginals(scratch);
     TestFilms(scratch);
+    TestSkippedFolders(scratch);
     TestDamagedContainers(scratch);
     TestInstallers(scratch);
     TestArchives(scratch);

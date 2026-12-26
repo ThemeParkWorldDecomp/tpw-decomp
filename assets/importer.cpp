@@ -1690,7 +1690,10 @@ void Importer::EnumeratePath(Run& run, const std::string& path) {
     progress_.Push(ev);
     std::string err;
     if (fs::is_directory(canon, ec)) {
-        std::unique_ptr<Source> folder = OpenFolder(key, err);
+        std::vector<std::string> skipped;
+        std::unique_ptr<Source> folder = OpenFolder(key, err, &skipped);
+        if (config_.log)
+            for (const std::string& line : skipped) config_.log("import: a folder that cannot be opened was skipped: " + line);
         if (!folder) {
             fail(err);
             return;

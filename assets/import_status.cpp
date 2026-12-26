@@ -9,6 +9,9 @@ bool Side(const ManifestRecord& r) { return (r.flags & (kFlagRsrc | kFlagFinfo))
 
 std::string Effect(const ManifestRecord& r) {
     const std::string path = r.dest;
+    if (r.flags & kFlagRsrc)
+        return "The game needs this Mac font's resource fork, which some copies of the CD lose. "
+               "Play waits for it: drop the CD's disc image.";
     if (r.group == kGroupMovies) {
         if (path.find("/bf.") != std::string::npos) return "The Bullfrog logo film is skipped. Play still works.";
         if (path.find("/ea.") != std::string::npos) return "The EA logo film is skipped. Play still works.";
@@ -34,6 +37,19 @@ EditionStatus DescribeEdition(Edition edition, const std::vector<uint8_t>& prese
     s.edition = edition;
     const ManifestRecord* records = ManifestRecords();
     const auto have = [&](size_t i) { return i < present.size() && (present[i] & edition) != 0; };
+    // The side files a file needs are part of it: a Mac font is an empty file and its resource fork, which a copy of the CD
+    // made on another system or an archive can lose. The font is then still missing. The records are sorted by destination,
+    // so a file's side files are among the few after it that begin with its name (no search: the launcher asks often).
+    const auto sides = [&](size_t i) {
+        const size_t length = std::strlen(records[i].dest);
+        for (size_t k = i + 1; k < ManifestRecordCount() && std::strncmp(records[k].dest, records[i].dest, length) == 0; ++k) {
+            const ManifestRecord& side = records[k];
+            const char* suffix = side.dest + length;
+            if (!(side.editions & edition) || !(side.flags & kFlagRequired) || have(k)) continue;
+            if (Side(side) && (std::strcmp(suffix, ".rsrc") == 0 || std::strcmp(suffix, ".finfo") == 0)) return false;
+        }
+        return true;
+    };
     for (size_t i = 0; i < ManifestRecordCount(); ++i) {
         const ManifestRecord& r = records[i];
         if (!(r.editions & edition)) continue;
@@ -59,9 +75,10 @@ EditionStatus DescribeEdition(Edition edition, const std::vector<uint8_t>& prese
                 s.gaps.push_back({r.dest, "Damaged settings, repaired from the original game's: your lines the game can read are kept.", false});
             }
         }
-        if (required && !satisfied && r.source < 3) {
-            ++s.missing[r.source];
-            if (file) ++s.missingFiles[r.source];
+        const bool whole = satisfied && (!required || !file || sides(i));
+        if (required && r.source < 3) {
+            s.missing[r.source] += !satisfied;
+            s.missingFiles[r.source] += file && !whole;
         }
         // An intro film the folder lacks is skipped by the game itself (GameSys.cpp PlayMeTheLogoAnim, PlayMeARandomFMV:
         // FS_FindFilePath finds no file, nothing plays), so it is a gap that does not block Play (tests/host_intro_sequence.cpp).
@@ -74,6 +91,8 @@ EditionStatus DescribeEdition(Edition edition, const std::vector<uint8_t>& prese
         if (film) required = false;
         s.required += required;
         s.requiredPresent += required && satisfied;
+        s.needed += required && file;
+        s.neededPresent += required && file && whole;
     }
     s.unlocked = s.required > 0 && s.requiredPresent == s.required;
     return s;
