@@ -217,6 +217,12 @@ void tpw_ms_set_dct(const uint32_t* words) { std::memcpy(gDct, words, sizeof(gDc
 void tpw_ms_get_dct(uint32_t* words) { std::memcpy(words, gDct, sizeof(gDct)); }
 void tpw_ms_set_dctbuf(const uint32_t* words) { std::memcpy(gMpegDctBuf, words, sizeof(gMpegDctBuf)); }
 
+// 1 when the unit is built with the port fixes on: Decode_Layer2's scratch and dct64's work array are then each decode's own, so the file-level ones stay
+// as begin filled them.
+int32_t tpw_ms_portfix() {
+    return 0;
+}
+
 // Decode_Layer2's scratch and dct64's work array as bytes in memory order, the Mac's layout (0x1003e688): the fraction floats
 // (0x300 bytes), the scale factors (0xc0), the allocations (0x40), the selectors (0x40) and the dct buffer floats (0x100).
 void tpw_ms_scratch(uint8_t* out) {

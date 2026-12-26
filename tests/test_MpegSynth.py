@@ -12,7 +12,8 @@ the synthesis buffers as big-endian floats), a stream, the test's own areas (a f
 multiplier table, allocation and scale factor arrays, a table of the test's own, dct64's in and out areas), the scratch that
 Decode_Layer2 and dct64 keep at 0x1003e688 .. 0x1003ebc8 (filled with one byte), and a list of operations. After EVERY
 operation the object image, the output buffer, the areas and the scratch are compared (floats as raw words, every NaN as one
-value: the PowerPC leaves a NaN's sign and payload to its operand order).
+value: the PowerPC leaves a NaN's sign and payload to its operand order). With the port fixes on, the scratch is each decode's own
+and is not compared; its fill still differs from the port's there, so a decode that read a leftover would show in the output.
 """
 import ctypes as C
 import pathlib
@@ -165,7 +166,7 @@ def ppc_case(e, case):
                           frac=[nz(w) for w in struct.unpack(">%dI" % FRAC_WORDS, e.read(frac, FRAC_WORDS * 4))],
                           shortfrac=list(struct.unpack(">%dh" % FRAC_WORDS, e.read(shortfrac, FRAC_WORDS * 2))),
                           dct=[nz(w) for w in struct.unpack(">%dI" % DCT_WORDS, e.read(dct, DCT_WORDS * 4))],
-                          scratch=parse_scratch(e.read(SCRATCH, SCRATCH_SIZE), True)))
+                          scratch=None if PORT_FIX else parse_scratch(e.read(SCRATCH, SCRATCH_SIZE), True)))
     return dict(steps=steps)
 
 
@@ -173,7 +174,13 @@ def run_ppc(emu, case):
     return ppc_case(emu, case)
 
 
+PORT_FIX = False
+
+
 def setup(runner):
+    global PORT_FIX
+    runner.lib.tpw_ms_portfix.restype, runner.lib.tpw_ms_portfix.argtypes = C.c_int32, []
+    PORT_FIX = runner.lib.tpw_ms_portfix() == 1
     # Open calls OpenSynth, which calls memset (the library's import); the standard stubs answer it
     T.install_std_stubs(runner.emu)
 
@@ -255,7 +262,7 @@ def host_case(lib, case):
             lib.tpw_ms_scratch(scratch)
             steps.append(dict(result=host_result(kind, value), obj=norm_obj(MB.parse(bytes(image_buffer))), out=bytes(out_buffer),
                               frac=[nz(w) for w in frac_buffer], shortfrac=list(short_buffer), dct=[nz(w) for w in dct_buffer],
-                              scratch=parse_scratch(bytes(scratch), False)))
+                              scratch=None if PORT_FIX else parse_scratch(bytes(scratch), False)))
     finally:
         lib.tpw_ms_end()
     return dict(steps=steps)

@@ -20,7 +20,8 @@ bit position and frame size; the queue "L2" is its answer; it writes a pattern),
 virtuals a derived class overrides (SeekBits, DecodeHeader, GetHeader; the queues "DH" and "GH" are their answers). On the
 PowerPC side the object lives in the emulator's scratch with the REAL vtable word 0x10039424 (so the real virtuals run) or a
 fake vtable of three fake_function slots (+0x0c, +0x10, +0x14), the runtime's __nw__FUl and __dl__FPv and the two library
-functions of unit w71b are Python stubs, and memset and memcpy are the standard stubs.
+functions of unit w71b are Python stubs, and memset and memcpy are the standard stubs. With the port fixes on, Decode_Layer1's
+scratch arrays are each decode's own and are not compared.
 """
 import ctypes as C
 import pathlib
@@ -211,8 +212,13 @@ def build_stubs():
     return S
 
 
+PORT_FIX = False
+
+
 def setup(runner):
-    global STUBS, FAKE_VTABLE
+    global STUBS, FAKE_VTABLE, PORT_FIX
+    runner.lib.tpw_mp_portfix.restype, runner.lib.tpw_mp_portfix.argtypes = C.c_int32, []
+    PORT_FIX = runner.lib.tpw_mp_portfix() == 1
     T.install_std_stubs(runner.emu)
     STUBS = build_stubs()
     FAKE_VTABLE = make_fake_vtable(runner.emu)
@@ -389,7 +395,7 @@ def ppc_case(e, case):
         steps = []
         for op in case["ops"]:
             result = ppc_op(e, L, ctx, op)
-            steps.append(dict(result=result, obj=ppc_snapshot(e, L, ctx), out=e.read(out, OUT_SIZE), scratch=ppc_scratch(e),
+            steps.append(dict(result=result, obj=ppc_snapshot(e, L, ctx), out=e.read(out, OUT_SIZE), scratch=None if PORT_FIX else ppc_scratch(e),
                               pool=ppc_pool(e, L), mmx=s32(e.u32(USING_MMX))))
         return dict(steps=steps, log=L.log)
     finally:
@@ -466,7 +472,7 @@ def host_case(lib, case):
                 if v == -9:
                     break
             steps.append(dict(result=host_result(op, value), obj=parse(bytes(image_buffer)), out=bytes(out_buffer),
-                              scratch=[scratch[i] if i < 64 else s32(scratch[i]) for i in range(192)],
+                              scratch=None if PORT_FIX else [scratch[i] if i < 64 else s32(scratch[i]) for i in range(192)],
                               pool=list(pool_state[0:6]) + chain, mmx=lib.tpw_mp_get_mmx()))
     finally:
         log = CL.host_end(lib)

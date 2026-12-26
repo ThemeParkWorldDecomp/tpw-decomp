@@ -297,6 +297,12 @@ void tpw_mp_get_out(uint8_t* data) {
     Swap16(data, kOutSize);   // shorts in the Mac's byte order
 }
 
+// 1 when the unit is built with the port fixes on: Decode_Layer1's scratch arrays are then each decode's own, so the file-level ones stay
+// as begin filled them.
+int32_t tpw_mp_portfix() {
+    return 0;
+}
+
 // Layer I's scratch arrays (the bit allocations, scale factor indices and samples): 64 words each.
 void tpw_mp_scratch(uint32_t* out) {
     std::memcpy(out, gMpegLayer1Alloc, 256);
