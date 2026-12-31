@@ -48,6 +48,7 @@
 
 using namespace calllog;
 
+
 // ---- globals of other files the unit reads or writes, defined here
 alignas(16) char gGameStore[sizeof(CGame)] __asm__("_gGame");
 alignas(16) char gDisplayStore[sizeof(CDisplay) + 0x10] __asm__("_gei_Display");

@@ -23,6 +23,7 @@
 
 using namespace calllog;
 
+
 // ---- globals of other files the unit reads or writes, defined here
 // gGame, gPlayerSettings and gei_Display are zeroed storage under their symbols (their constructors pull in half the program).
 alignas(16) unsigned char gGameStorage[0x1000] __asm__("_gGame");

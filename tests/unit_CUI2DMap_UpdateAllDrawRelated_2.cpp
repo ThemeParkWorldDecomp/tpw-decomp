@@ -23,6 +23,7 @@
 
 using namespace calllog;
 
+
 // ---- globals of other files the unit reads
 CThingArrayEntry gThingArray[kThingArraySize];
 CUI2DMapColourEntry gUI2DMapColours[23];

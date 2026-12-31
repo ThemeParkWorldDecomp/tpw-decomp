@@ -34,6 +34,7 @@
 
 using namespace calllog;
 
+
 // ---- globals of other files the unit reads or writes, defined here
 int32_t gScreenWidth;
 int32_t gScreenHeight;
