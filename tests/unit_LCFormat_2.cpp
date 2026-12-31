@@ -92,6 +92,7 @@ int32_t InterfaceWindow::CallDefaultWindowHandler(int32_t message, int32_t a, in
     return static_cast<int32_t>(ret("CallDefaultWindowHandler"));
 }
 
+
 // ---- the draw objects' constructors
 // These classes carry long chains of bases and members this unit does not compile, so their constructors (and CoolRect's constructor and
 // destructor) are plain C functions that take the symbol names of the real ones (complete-object constructor C1, destructor D1).
