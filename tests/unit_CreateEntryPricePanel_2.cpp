@@ -35,6 +35,7 @@ void* B(int i) { return reinterpret_cast<void*>(static_cast<uintptr_t>(gBlk[i]))
 int64_t L(const void* p) { return lab(p); }
 }  // namespace
 
+
 // ---- the fakes: the same event name and arguments as the module's PowerPC recorder
 bool UIMain_CheckPanel() {
     ev("CheckPanel", {});
