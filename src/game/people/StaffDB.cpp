@@ -128,6 +128,7 @@ void CStaffDB::EnforceCap() {
     }
 }
 
+
 // 0x10129830, 436 bytes.
 void CStaffDB::CountStaffTypes() {
     std::memset(mPeopleInCat, 0, 0x14);
