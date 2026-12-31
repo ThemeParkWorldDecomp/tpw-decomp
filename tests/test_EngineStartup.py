@@ -501,7 +501,7 @@ def capacity_ok(lib):
     if not hasattr(lib, "es_capacity_ok"):
         lib.tpw_es_capacity.restype, lib.tpw_es_capacity.argtypes = C.c_int32, []
         lib.tpw_es_portfix.restype, lib.tpw_es_portfix.argtypes = C.c_int32, []
-        records, scale = lib.tpw_es_capacity() >> 4, lib.tpw_es_capacity() & 15
+        records, scale = lib.tpw_es_capacity() >> 8, lib.tpw_es_capacity() & 255
         if lib.tpw_es_portfix() == 1:
             lib.es_capacity_ok = records >= 0x8000 and scale >= 8
         else:

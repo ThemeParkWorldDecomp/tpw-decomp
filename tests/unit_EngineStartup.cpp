@@ -342,9 +342,9 @@ extern "C" {
 // The address the test labels 9: what op 20 installs as the map's callback.
 void* tpw_es_marker() { return &gMarker; }
 
-// The render memory's capacity, records times 16 plus the pools' scale (unit v5L47): 0x10001
-// as the Mac has it, 0x100008 built with the port fixes on.
-int32_t tpw_es_capacity() { return CRenderMemory::kInfoCount * 16 + CRenderMemory::kPoolScale; }
+// The render memory's capacity, records times 256 plus the pools' scale (unit v5L47): 0x100001
+// as the Mac has it, 0x1000020 built with the port fixes on.
+int32_t tpw_es_capacity() { return CRenderMemory::kInfoCount * 256 + CRenderMemory::kPoolScale; }
 
 // 1 when the unit is built with the port fixes on.
 int32_t tpw_es_portfix() {
