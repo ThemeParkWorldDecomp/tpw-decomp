@@ -92,6 +92,9 @@ void FreeBlocks() {
 }
 
 // The two matrix events every fake that is given a matrix records.
+// Whether a render list's count is within a few entries of `end`.
+bool NearEnd(int32_t count, int32_t end) { return count >= end - 8 && count <= end + 8; }
+
 void MatrixEvents(const void* matrix) {
     uint32_t w[16];
     std::memcpy(w, matrix, sizeof w);
@@ -634,7 +637,10 @@ int64_t tpw_fl_run(int32_t function, const int64_t* a) {
         return 0;
     }
     if (function == 31) {   // the entry count of a render list
-        reinterpret_cast<CRenderList*>(object)->mCount = static_cast<int32_t>(a[1]);
+        // A count near the Mac's 4096 stands for the same distance from the end of the list the unit is built with (the
+        // port's is longer, farlimits); tpw_fl_dump shows it at the Mac's again.
+        const int32_t count = static_cast<int32_t>(a[1]);
+        reinterpret_cast<CRenderList*>(object)->mCount = NearEnd(count, 0x1000) ? count - 0x1000 + CRenderList::kCapacity : count;
         return 0;
     }
     if (function < 10) {
@@ -700,7 +706,7 @@ int32_t tpw_fl_dump(int32_t what, const int64_t* a, int32_t n, int64_t* out, int
     if (what == 0) {
         CRenderList* list = reinterpret_cast<CRenderList*>(object);
         put(lab(list));
-        put(list->mCount);
+        put(NearEnd(list->mCount, CRenderList::kCapacity) ? list->mCount - CRenderList::kCapacity + 0x1000 : list->mCount);
         for (int i = 0; i < 12; ++i) {
             const SRenderListEntry& e = list->mEntries[i];
             put(lab(e.mLink));

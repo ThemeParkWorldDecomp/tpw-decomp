@@ -655,7 +655,8 @@ def rl_world(c, r, o):
     for i in range(4):
         c["world"].append((5, Labels.LINK + i, [16, 0x33, 0]))
     for i in range(10):
-        c["world"].append((5, Labels.PRIM + i, [16, 0xa5, 0]))
+        # zeroed and as large as a primitive: the port's RenderByTexture reads its vertex count (farlimits)
+        c["world"].append((5, Labels.PRIM + i, [128, 0, 0]))
     npages = o.get("npages", r.randint(1, 4))
     orders = r.sample(range(32), npages)
     for i in range(npages):

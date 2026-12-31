@@ -84,6 +84,8 @@ void* FakeMalloc(uint32_t size) {
     // Built with the port fixes on, the pools are kPoolScale times the Mac's (1 when off).
     if (size == 0x100000 * CRenderMemory::kPoolScale) shown = 0x100000;
     else if (size == 0x20000 * CRenderMemory::kPoolScale) shown = 0x20000;
+    // and so is the scratch space (farlimits).
+    if (size == CRenderMemory::kScratchSize + 0xf) shown = 0x10000f;
     ev("Malloc", {shown});
     if (!ret("Malloc", 1)) return nullptr;
     const uint32_t skew = shown == 0x10000f ? static_cast<uint32_t>(ret("Skew", 0)) : 0;
@@ -402,7 +404,15 @@ int64_t tpw_es_op(int32_t op, const int32_t* a) {
     case 12: return Switch_Close();
     case 13: return SpriteManager_Init();
     case 14: return SpriteManager_Close();
-    case 15: return RenderMemory_Init();
+    case 15: {
+        const int32_t result = RenderMemory_Init();
+        // The scratch space ends where the Mac's does, so that op 23 runs out where it does; a space of another size than
+        // kScratchSize (farlimits) stays as it is and shows in the state.
+        CRenderMemory* m = gei_RenderMemory;
+        if (m != nullptr && m->mScratch != nullptr && m->mScratchEnd - m->mScratch == CRenderMemory::kScratchSize)
+            m->mScratchEnd = m->mScratch + 0x100000;
+        return result;
+    }
     case 16: {
         const int32_t result = RenderMemory_Close();
         if (result) {   // they pointed into the pool that is gone

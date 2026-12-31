@@ -468,7 +468,7 @@ SPrimitive* SRenderListEntry::SetupPrimitive(int32_t faceSetNumber, int32_t* ext
 // waiting to be drawn at 0x100c562c and the tree of texture pages at 0x100b162c.
 
 SRenderGroup gRenderGroups[0x1000];
-SRenderFace gRenderFaces[0x8000];
+SRenderFace gRenderFaces[kMaxRenderFaces];
 
 namespace {
 
@@ -478,6 +478,7 @@ constexpr uint32_t kNodePoints = 0x01000000;
 constexpr uint32_t kEntryUnsorted = 0x02000000;
 // What a face set without a texture entry is drawn with.
 constexpr int32_t kUntexturedBlend = 0x1256;
+
 
 // A face set's place in the tree: a new group for the page, filled with the face.
 void StartGroup(SRenderGroup* group, uintptr_t page, SRenderFace* face) {

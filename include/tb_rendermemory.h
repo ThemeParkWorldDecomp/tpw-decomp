@@ -42,6 +42,7 @@ public:
         kKeepCurrent = 4,   // LoadInfo: do not remember this record as the one to copy from
         kInfoCount = 0x1000,
         kPoolScale = 1,
+        kScratchSize = 0x100000,
     };
 
     CRenderMemory();                             // 0x10026b48
@@ -80,7 +81,7 @@ public:
     int32_t mCurrentRenderType;     // 0x04  its low two bits (md_CurrentRenderType in the assertion text)
     CRenderMemoryType mPools[2];     // 0x08  static, dynamic
     SRenderLoadInfo* mCurrent;       // 0x38
-    uint8_t* mScratchEnd;            // 0x3c  mScratch + 0x100000
+    uint8_t* mScratchEnd;            // 0x3c  mScratch + kScratchSize
     int32_t mF40;                    // 0x40  not written by the functions translated so far
     SRenderLoadInfo* mInfos;         // 0x44  kInfoCount records
     int32_t mInfoCount;              // 0x48
@@ -89,7 +90,7 @@ public:
     int32_t mNextStatic;             // 0x54  counts down from mInfoCount - 1
     uint8_t* mScratch;               // 0x58  mScratchBlock rounded up to 16 bytes
     uint8_t* mScratchNext;           // 0x5c
-    uint8_t* mScratchBlock;          // 0x60  0x10000f bytes
+    uint8_t* mScratchBlock;          // 0x60  kScratchSize + 0xf bytes
 };
 
 extern CRenderMemory* gei_RenderMemory;   // engine data 0x10165630 (not exported; name invented)

@@ -113,7 +113,7 @@ int32_t CRenderMemory::Init() {
         return 0;
     }
     mInfoCount = kInfoCount;
-    mScratchBlock = static_cast<uint8_t*>(gMalloc(0x10000f));
+    mScratchBlock = static_cast<uint8_t*>(gMalloc(kScratchSize + 0xf));
     if (mScratchBlock == nullptr) {
         gei_ErrorHandler.Push(3, kErrOutOfMemory);
         Close();
@@ -122,7 +122,7 @@ int32_t CRenderMemory::Init() {
     uintptr_t aligned = reinterpret_cast<uintptr_t>(mScratchBlock);
     while ((aligned & 0xf) != 0) ++aligned;
     mScratch = reinterpret_cast<uint8_t*>(aligned);
-    mScratchEnd = mScratch + 0x100000;
+    mScratchEnd = mScratch + kScratchSize;
     mPools[0].mUsed = 0;
     mPools[0].mIndexUsed = 0;
     mNextStatic = mInfoCount - 1;

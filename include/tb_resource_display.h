@@ -205,7 +205,8 @@ struct SRenderGroup {
 };
 
 extern SRenderGroup gRenderGroups[0x1000];   // engine data 0x100b162c (not exported; name invented)
-extern SRenderFace gRenderFaces[0x8000];     // engine data 0x100c562c (up to the pointer to the list)
+constexpr int32_t kMaxRenderFaces = 0x8000;
+extern SRenderFace gRenderFaces[kMaxRenderFaces];   // engine data 0x100c562c (up to the pointer to the list)
 
 // The list of things to draw this frame (0x14004 bytes on the Mac).
 class CRenderList {
