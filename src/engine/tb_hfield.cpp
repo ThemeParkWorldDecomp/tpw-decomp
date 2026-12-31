@@ -1262,8 +1262,8 @@ finished:
         mShadowPrimitive = nullptr;
         return 1;
     }
-    const int32_t depth = static_cast<int32_t>(static_cast<uint32_t>(used) * 1900000u);
-    return gei_DrawPrimitive->ExecuteCurrentPrimitive(static_cast<float>(depth)) == 0 ? 0 : 1;
+    const float depth = static_cast<float>(static_cast<int32_t>(static_cast<uint32_t>(used) * 1900000u));
+    return gei_DrawPrimitive->ExecuteCurrentPrimitive(depth) == 0 ? 0 : 1;
 }
 
 // 0x1001271c
